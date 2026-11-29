@@ -3,6 +3,8 @@
  * Whether the widget runs inside the Android WebView is NOT verified until the real APK (V-640). */
 'use strict';
 var TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+var TRIAL_SHOWN = 20; // number shown on the home chip BEFORE the first search; the server decides the real balance (trial_credits, D-167), so change both together
+var HINT = 'One search uses one credit. Have a code? Enter it above. Need credits? Write to contact@smartsetu.in.';
 
 function attach(o) {
   var doc = o.doc, win = o.win, cr = o.cr, sitekey = o.sitekey, $ = function (id) { return doc.getElementById(id); };
@@ -14,12 +16,12 @@ function attach(o) {
     chip.hidden = !s.on;
     if (!s.on) { panel.hidden = true; return; }
     var t;
-    if (!s.has) t = 'Free searches included';
+    if (!s.has) t = TRIAL_SHOWN + ' free searches';
     else if (s.balance == null) t = 'Credits';
     else t = s.balance + (s.balance === 1 ? ' search left' : ' searches left');
-    txt.textContent = t; act.textContent = s.has && s.kind === 'paid' ? 'Change code' : 'Enter code';
+    txt.textContent = t; act.textContent = s.has && s.kind === 'paid' ? 'Add credits' : 'Get credits';
   }
-  function setOpen(open) { panel.hidden = !open; chip.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { inp.focus(); } catch (_) { /* focus is optional */ } } }
+  function setOpen(open) { panel.hidden = !open; chip.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { msg.textContent = HINT; try { inp.focus(); } catch (_) { /* focus is optional */ } } }
   function onApply() {
     var v = inp.value; if (!v.trim()) { msg.textContent = 'Type your code first.'; return; }
     apply.disabled = true; msg.textContent = 'Checking the code...';
@@ -76,4 +78,4 @@ function attach(o) {
   return { askToken: askToken, show: show };
 }
 
-module.exports = { attach: attach, TS_SRC: TS_SRC, version: '1' };
+module.exports = { attach: attach, TS_SRC: TS_SRC, TRIAL_SHOWN: TRIAL_SHOWN, HINT: HINT, version: '1' };

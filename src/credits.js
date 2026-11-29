@@ -9,7 +9,7 @@ var MSG = {
   net: 'Could not reach the credit service. Check your internet and try again. No credit was used.',
   busy: 'SmartSetu is very busy right now. Please try again in a little while. No credit was used.',
   update: 'This app is too old. Please install the latest SmartSetu app, then press Compare.',
-  noCredit: 'You have no credits left. To get a code, write to contact@smartsetu.in, then tap Credits and enter it.',
+  noCredit: 'You have no searches left. To get credits, write to contact@smartsetu.in, then tap Get credits and enter your code.',
   disabled: 'This code is not active. Please write to contact@smartsetu.in.',
   deviceLimit: 'This code is already used on the most phones it allows. Please write to contact@smartsetu.in.',
   badCode: 'This code was not found. Please check it and try again.',
