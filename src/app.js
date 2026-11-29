@@ -4,6 +4,7 @@
  * Only stores that can sell the product are opened (storemap.js); the screen offers the others. Results are drawn as soon as the first store is read. */
 import { InAppBrowser, InvisibilityMode } from '@capgo/capacitor-inappbrowser';
 import { CapacitorHttp } from '@capacitor/core';
+import { Device } from '@capacitor/device'; // C6d (D-176): Device.getId() = the Android ID (per app-signing key, user and device; it does not change on reinstall)
 var W = require('./webtabs.js');
 var C = require('./spike_core.js');
 var U = require('./uihelp.js');
@@ -16,7 +17,7 @@ var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel a
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.34';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.35';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -39,6 +40,7 @@ function aiDiag() { // one plain line for the owner-only store test report (devt
 var CREDITS_URL = 'https://smartsetu-credits.smartsetuofficial.workers.dev', TS_SITEKEY = '0x4AAAAAAGW5742tT1-7NOaV', curTk = null, CUIx = null;
 var CR = CRE.make({
   url: CREDITS_URL, version: VERSION,
+  aid: function () { return Promise.resolve(Device.getId()).then(function (r) { return r && typeof r.identifier === 'string' ? r.identifier : ''; }); },
   storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(),
   rand: function (n) { var b = new Uint8Array(n); window.crypto.getRandomValues(b); return Array.prototype.map.call(b, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join(''); },
   sha256: function (s) { return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }); },
@@ -261,7 +263,7 @@ async function startRun(q, only) {
       curTk = null; say('Checking your credit...');
       var gr = await CR.gate(q, CUIx ? CUIx.askToken : null);
       if (gen !== runGen) { if (gr && gr.ok && gr.ticket) { try { CR.refund(gr.ticket).then(function () {}, function () {}); } catch (_) { /* refused twice anyway */ } } return; }
-      if (!gr.ok) { say(gr.msg); try { $('msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } return; }
+      if (!gr.ok) { say(gr.msg); if (gr.code === 'no_credit' && CUIx && CUIx.noCredit) { try { CUIx.noCredit(gr.kind); } catch (_) { /* the message under the form stays */ } } try { $('msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } return; }
       say(''); if (gr.ticket) curTk = { ticket: gr.ticket, gen: gen, done: false, ai: gr.ai };
     }
     live.q = q; live.t0 = Date.now(); live.scrolled = extra; live.firstAt = 0;

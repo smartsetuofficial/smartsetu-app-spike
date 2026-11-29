@@ -10,7 +10,7 @@ function rd(f) { return fs.readFileSync(path.join(__dirname, f), 'utf8'); }
 
 // ---------- Part A: static wiring ----------
 var app = rd('src/app.js'), crs = rd('src/credits.js'), cui = rd('src/creditsui.js'), html = rd('www/index.html'), css = rd('www/app.css'), pkg = JSON.parse(rd('package.json'));
-ck('A1 version 0.10.34 in app.js and package.json', /VERSION = '0\.10\.34'/.test(app) && pkg.version === '0.10.34', pkg.version);
+ck('A1 version 0.10.35 in app.js and package.json', /VERSION = '0\.10\.35'/.test(app) && pkg.version === '0.10.35', pkg.version);
 ck('A2 app.js wires credits: require, Worker address, site key (public), one CR object', /require\('\.\/credits\.js'\)/.test(app) && /require\('\.\/creditsui\.js'\)/.test(app) && app.indexOf("CREDITS_URL = 'https://smartsetu-credits.smartsetuofficial.workers.dev'") > 0 && app.indexOf("TS_SITEKEY = '0x4AAAAAAGW5742tT1-7NOaV'") > 0 && (app.match(/CRE\.make\(/g) || []).length === 1);
 var iRun = app.indexOf('async function startRun'), iGate = app.indexOf('CR.gate(q, CUIx'), iLiveQ = app.indexOf('live.q = q; live.t0 = Date.now()');
 ck('A3 the gate sits inside startRun, before the engine starts, and only for a new search (not the "other stores" run)', iRun > 0 && iGate > iRun && iGate < iLiveQ && /if \(!extra\) \{ \/\/ C4b-1/.test(app));
@@ -63,7 +63,7 @@ async function main() {
   }
   function phone(w, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var cr = CRE.make(Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.34', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, over || {}));
+    var cr = CRE.make(Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.35', aid: async function () { return crypto.randomBytes(8).toString('hex'); }, rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, over || {}));
     return { cr: cr, mem: mem };
   }
   var accts = function (w) { return w.db.raw.prepare('SELECT * FROM accounts').all(); };
@@ -79,7 +79,7 @@ async function main() {
   g = await p1.cr.gate('boAt Airdopes 141', async function () { return 'tok'; });
   t1 = g.ticket;
   ck('B3 token -> trial account from the Worker, one credit taken, ticket back', g.ok === true && typeof t1 === 'string' && t1.indexOf('.') > 0 && g.balance === 19 && p1.cr.state().kind === 'trial' && p1.cr.state().balance === 19, g);
-  ck('B4 the phone keeps only a device id, the trial key and the balance', Object.keys(p1.mem).sort().join() === 'ss_bal,ss_dev,ss_trial' && /^TR-[A-F0-9]{32}$/.test(p1.mem.ss_trial) && /^[a-f0-9]{32}$/.test(p1.mem.ss_dev), Object.keys(p1.mem));
+  ck('B4 the phone keeps only a device id, the trial key, the balance and a done flag of the phone link', Object.keys(p1.mem).sort().join() === 'ss_aid,ss_bal,ss_dev,ss_trial' && /^TR-[A-F0-9]{32}$/.test(p1.mem.ss_trial) && /^[a-f0-9]{32}$/.test(p1.mem.ss_dev), Object.keys(p1.mem));
   var dump = JSON.stringify(['accounts', 'devices', 'tickets', 'trials_ip', 'daily', 'config'].map(function (t) { return w.db.raw.prepare('SELECT * FROM ' + t).all(); }));
   ck('B5 the Worker never stores the search text, the raw trial key or the raw IP', dump.toLowerCase().indexOf('airdopes') < 0 && dump.indexOf(p1.mem.ss_trial) < 0 && dump.indexOf('203.0.113.9') < 0);
   w.tick(11000);

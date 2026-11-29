@@ -17,10 +17,11 @@ var MSG = {
   turnstile: 'The quick check did not pass. Please press Compare and try again.',
   noCheck: 'The quick check is needed once to start your free searches. Press Compare to try again.',
   trialLimit: 'Free searches are full for this network today. Please try again tomorrow, or write to contact@smartsetu.in for a code.',
+  noDeviceId: 'This phone could not be identified for the free searches. Please update the app, or write to contact@smartsetu.in.',
   generic: 'Something went wrong with the credit check. No credit was used. Please try again.',
   tooFast: function (ms) { return 'Please wait ' + Math.max(1, Math.ceil((ms || 10000) / 1000)) + ' seconds, then press Compare again. No credit was used.'; }
 };
-var KEY = { dev: 'ss_dev', code: 'ss_code', trial: 'ss_trial', bal: 'ss_bal' };
+var KEY = { dev: 'ss_dev', code: 'ss_code', trial: 'ss_trial', bal: 'ss_bal', aid: 'ss_aid' };
 var CODE_RE = /^[A-Z0-9-]{8,64}$/, HEX_RE = /^[a-f0-9]{32}$/, TRIAL_RE = /^TR-[A-F0-9]{32}$/;
 
 function normCode(c) { return typeof c === 'string' ? c.trim().toUpperCase() : ''; }
@@ -85,11 +86,31 @@ function make(deps) {
     var d = device(); if (!d) return Promise.resolve({ ok: false, code: 'no_random', msg: MSG.generic });
     var key = get(KEY.trial); key = TRIAL_RE.test(normCode(key)) ? normCode(key) : 'TR-' + hex32().toUpperCase();
     if (!TRIAL_RE.test(key)) return Promise.resolve({ ok: false, code: 'no_random', msg: MSG.generic });
-    return call('/trial', { key: key, dev: d, token: token, v: ver }).then(function (r) {
-      if (r.status !== 200 || !r.data.ok) return map(r);
-      set(KEY.trial, key); say(typeof r.data.balance === 'number' ? r.data.balance : null);
-      return { ok: true, balance: r.data.balance };
-    }, netFail);
+    return aidHash().then(function (ah) {
+      if (ah === '') return { ok: false, code: 'no_device_id', msg: MSG.noDeviceId };
+      var body = { key: key, dev: d, token: token, v: ver }; if (ah) body.aid = ah;
+      return call('/trial', body).then(function (r) {
+        if (r.status !== 200 || !r.data.ok) return map(r);
+        set(KEY.trial, key); if (ah) set(KEY.aid, '1'); say(typeof r.data.balance === 'number' ? r.data.balance : null);
+        return { ok: true, balance: r.data.balance };
+      }, netFail);
+    });
+  }
+  // C6d (D-176): a one-way hash of the Android ID (Capacitor Device getId) so free searches are given once per phone, also after a reinstall. null = this build has no id source (tests only); '' = it failed.
+  var aidP = null;
+  function aidHash() {
+    if (typeof deps.aid !== 'function') return Promise.resolve(null);
+    if (aidP) return aidP;
+    aidP = withTimeout(Promise.resolve().then(function () { return deps.aid(); }), 4000).then(function (id) {
+      id = typeof id === 'string' ? id.trim().toLowerCase() : '';
+      if (!/^[a-z0-9]{8,64}$/.test(id) || !sha) return '';
+      return Promise.resolve(sha('ss-aid-1:' + id)).then(function (h) { return /^[a-f0-9]{64}$/.test(h) ? h : ''; });
+    }).then(function (h) { if (!h) aidP = null; return h; }, function () { aidP = null; return ''; });
+    return aidP;
+  }
+  function linkOnce(a) { // a trial made by an older build is tied to this phone once (the Worker keeps only a hash)
+    if (!a || a.kind !== 'trial' || get(KEY.aid) === '1' || typeof deps.aid !== 'function') return;
+    aidHash().then(function (ah) { if (!ah) return null; return call('/link', { key: a.code, aid: ah, v: ver }).then(function (r) { if (r.status === 200 && r.data.ok) set(KEY.aid, '1'); }); }).then(function () {}, function () {});
   }
   function qhash(q) {
     var n = normQ(q), fb = function () { return rand(32); };
@@ -105,6 +126,7 @@ function make(deps) {
     return step.then(function (t) {
       if (!t.ok) return t;
       var a = account(); if (!a) return { ok: false, code: 'no_account', msg: MSG.generic };
+      linkOnce(a);
       return qhash(q).then(function (qh) {
         var rid = hex32(); if (!rid) return { ok: false, code: 'no_random', msg: MSG.generic };
         var body = { code: a.code, dev: d, rid: rid, qh: qh, v: ver };
@@ -112,7 +134,7 @@ function make(deps) {
         function done(r) {
           if (r.status === 200 && r.data.ok && typeof r.data.ticket === 'string') { say(r.data.balance); return { ok: true, ticket: r.data.ticket, balance: r.data.balance, ai: r.data.ai !== false }; }
           if (r.data && r.data.reason === 'bad_code' && a.kind === 'trial') { del(KEY.trial); return { ok: false, code: 'trial_gone', msg: MSG.noCheck }; } // the trial row is not on the server (reset): next Compare makes a new check
-          return map(r);
+          var mm = map(r); if (mm.code === 'no_credit') mm.kind = a.kind; return mm; // the screen shows the no-credit dialog and needs to know free or paid
         }
         // the same request id is safe to repeat: the Worker answers with the same ticket and takes ONE credit only (smoke test checked live)
         return once().then(done, function () { return once().then(done, netFail); });

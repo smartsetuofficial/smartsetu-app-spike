@@ -16,9 +16,11 @@ function attach(o) {
     chip.hidden = !s.on;
     if (!s.on) { panel.hidden = true; return; }
     var t;
+    var free = s.has && s.kind === 'trial'; // C6d: a free trial says so, a paid code does not
     if (!s.has) t = TRIAL_SHOWN + ' free searches';
-    else if (s.balance == null) t = 'Credits';
-    else t = s.balance + (s.balance === 1 ? ' search left' : ' searches left');
+    else if (s.balance == null) t = free ? 'Free searches' : 'Credits';
+    else if (free && s.balance === 0) t = 'Free searches used';
+    else t = s.balance + (free ? ' free ' : ' ') + (s.balance === 1 ? 'search left' : 'searches left');
     txt.textContent = t; act.textContent = s.has && s.kind === 'paid' ? 'Add credits' : 'Get credits';
   }
   function setOpen(open) { panel.hidden = !open; chip.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { msg.textContent = HINT; try { inp.focus(); } catch (_) { /* focus is optional */ } } }
@@ -69,13 +71,27 @@ function attach(o) {
     return pending;
   }
 
+  // C6d (D-176): the dialog when a Compare finds no credit left. Get credits opens the code panel, Close closes.
+  var nm = $('nocred'), ntitle = $('noctitle'), ntext = $('noctext'), ngo = $('nocgo'), nclose = $('nocclose');
+  function noCredit(kind) {
+    if (!nm) return;
+    var free = kind === 'trial';
+    ntitle.textContent = free ? 'Free searches used' : 'No searches left';
+    ntext.textContent = (free ? 'Your free searches are used.' : 'You have no searches left.') + ' To continue, get credits: write to contact@smartsetu.in, then enter your code under Get credits.';
+    nm.hidden = false; try { ngo.focus(); } catch (_) { /* focus is optional */ }
+  }
+  function noClose() { if (nm) nm.hidden = true; }
+  if (nm && ngo && nclose) {
+    ngo.addEventListener('click', function () { noClose(); setOpen(true); try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } });
+    nclose.addEventListener('click', noClose);
+  }
   if (chip) {
     chip.addEventListener('click', function () { setOpen(panel.hidden); });
     apply.addEventListener('click', onApply);
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); onApply(); } });
     cr.onChange(show); show(cr.state());
   }
-  return { askToken: askToken, show: show };
+  return { askToken: askToken, show: show, noCredit: noCredit };
 }
 
 module.exports = { attach: attach, TS_SRC: TS_SRC, TRIAL_SHOWN: TRIAL_SHOWN, HINT: HINT, version: '1' };
