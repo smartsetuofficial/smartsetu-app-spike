@@ -11,17 +11,19 @@ var M = require('./storemap.js');
 var NF = require('./nativefetch.js');
 var Dev = require('./devtest.js');
 var Car = require('./carousel.js'); // S22g: Why SmartSetu cards slide one by one
+var CRE = require('./credits.js'); // C4b-1 (D-167): credits (1 Compare = 1 credit), logic tested in Node with a fake Worker
+var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel and the one-time Turnstile check
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.32';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.33';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
 // ---- S23-2c (D-132): AI Worker = query meaning + accessory labels. AI_URL is the deployed Worker address (public, no secret; S23-4c-2); empty = the AI is off and the app runs exactly as before.
 // Any problem (no network, slow, bad answer, daily limit) = the old behaviour, never an error screen. Answers are kept in memory for this app run only. Start waits are NOT measured on a phone (V-531). ----
 var AI_URL = 'https://smartsetu-ai.smartsetuofficial.workers.dev', aiLast = null, aiLabels = null; // aiLabels = { isA } hook for the engine while a search that used the AI is on screen
-var AIX = AIF.make({ url: AI_URL, post: function (u, body, ms) { return Promise.resolve(CapacitorHttp.post({ url: u, headers: { 'Content-Type': 'application/json' }, data: body, connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('http ' + (r && r.status)); var d = r.data; return typeof d === 'string' ? JSON.parse(d) : d; }); } });
+var AIX = AIF.make({ url: AI_URL, auth: function () { return curTk && !curTk.rf && curTk.ai !== false ? { ticket: curTk.ticket, dev: CR.deviceId() } : null; }, /* C5 (D-172): the AI Worker answers only a search that paid a credit; no ticket = no AI = the word engine, no error screen */ post: function (u, body, ms) { return Promise.resolve(CapacitorHttp.post({ url: u, headers: { 'Content-Type': 'application/json' }, data: body, connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || (r.status !== 200 && r.status !== 401 && r.status !== 429)) throw new Error('http ' + (r && r.status)); var d = r.data; return typeof d === 'string' ? JSON.parse(d) : d; }); } });
 var SRX = SmartSetuStoreRecord.make({ runner: R, fetchRead: SmartSetuFetchRead, parser: SmartSetu.parser, getText: function (u, ms) { return Promise.resolve(CapacitorHttp.get({ url: u, headers: { Accept: 'application/json' }, responseType: 'text', connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('HTTP ' + (r && r.status)); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }); } }); // S23-18 (D-163): the store record (data only, from smartsetu.in); any problem = the built-in values
 window.smartsetuRecordDiag = function () { return SRX.diagLine(); };
 try { SRX.start(); } catch (_) { /* the built-in values stay */ }
@@ -32,6 +34,18 @@ function aiDiag() { // one plain line for the owner-only store test report (devt
   try { return (aiLast ? JSON.stringify({ last: aiLast, state: AIX.state() }) : (AIX.on() ? 'no AI check ran yet (do a normal Compare first)' : 'AI is off (this build has no Worker address)')) + storesDiag(); } catch (e) { return 'unreadable'; }
 }
 // ---- end S23-2c ----
+// ---- C4b-1 (D-167): credits. One press of Compare = one credit, asked from the credits Worker BEFORE the engine starts. The Worker is down, the balance is 0 or anything is unclear = no search and no credit taken.
+// The ticket is kept only to ask for ONE refund (0 result rows, cancelled before any store answered, engine could not start). /redeem is not used here: it belongs to the AI Worker (C5). Whether the quick check (Turnstile) runs in the Android WebView is NOT verified until the real APK (V-640). ----
+var CREDITS_URL = 'https://smartsetu-credits.smartsetuofficial.workers.dev', TS_SITEKEY = '0x4AAAAAAGW5742tT1-7NOaV', curTk = null, CUIx = null;
+var CR = CRE.make({
+  url: CREDITS_URL, version: VERSION,
+  storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(),
+  rand: function (n) { var b = new Uint8Array(n); window.crypto.getRandomValues(b); return Array.prototype.map.call(b, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join(''); },
+  sha256: function (s) { return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }); },
+  post: function (u, body, ms) { return Promise.resolve(CapacitorHttp.post({ url: u, headers: { 'Content-Type': 'application/json' }, data: body, connectTimeout: ms, readTimeout: ms })).then(function (r) { var d = r && r.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = {}; } } return { status: r && r.status, data: d }; }); }
+});
+function refundTk(t) { if (!t || t.done) return; t.done = true; t.rf = true; try { CR.refund(t.ticket).then(function () {}, function () {}); } catch (_) { /* the Worker refuses a second refund anyway */ } }
+// ---- end C4b-1 ----
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -224,6 +238,7 @@ function plan(q, only) {
 // S22g (D-124): a new search while one is running cancels the old one (its pages are closed, its late answers are ignored), the person never waits.
 function mkTabs(ua) { var t = W.createWebTabs(ua ? pluginApi(ua) : pluginApi(), { ready: true }); activeTabs.push(t); return t; }
 function cancelRun() {
+  if (curTk && !curTk.done && !live.firstAt) refundTk(curTk); // C4b-1: cancelled before any store answered = the credit comes back (once)
   runGen++; offerTok++; retry = false;
   var a = activeTabs; activeTabs = [];
   a.forEach(function (t) { try { t.dispose(); } catch (_) { /* closed already */ } });
@@ -242,6 +257,13 @@ async function startRun(q, only) {
   function late() { return Date.now() - live.t0 > GATE_MS; }
   var slots = R.makeSlots(MAX_TABS); // S23-13 (D-158): one pool of hidden pages for the whole search (first pass, Myntra and Croma, deferred stores)
   try {
+    if (!extra) { // C4b-1 (D-167): one credit per Compare, before anything starts. "Also check other stores" (only) is part of the same search and costs nothing.
+      curTk = null; say('Checking your credit...');
+      var gr = await CR.gate(q, CUIx ? CUIx.askToken : null);
+      if (gen !== runGen) { if (gr && gr.ok && gr.ticket) { try { CR.refund(gr.ticket).then(function () {}, function () {}); } catch (_) { /* refused twice anyway */ } } return; }
+      if (!gr.ok) { say(gr.msg); try { $('msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } return; }
+      say(''); if (gr.ticket) curTk = { ticket: gr.ticket, gen: gen, done: false, ai: gr.ai };
+    }
     live.q = q; live.t0 = Date.now(); live.scrolled = extra; live.firstAt = 0;
     if (!extra) { live.runs = {}; skeleton(); $('morebox').hidden = true; initProgress(pl); }
     else { only.forEach(function (l) { if (pl.enabled[l]) setRow(l, 'wait', 'Waiting...', true); }); $('progress').classList.add('running'); maxDone = 0; refreshBar(); }
@@ -351,11 +373,13 @@ async function startRun(q, only) {
       aiLast.refine = rf.info; say('');
       if (rf.next) { fin = rf.next; finView = fin.view; render(finView); }
     }
+    if (curTk && curTk.gen === gen) { if (W.rowsOf(finView).length) curTk.done = true; else refundTk(curTk); } // C4b-1: 0 result rows = the credit comes back (once)
     say('');
     var myTok = offerTok; setTimeout(function () { runOffers(finView, myTok); }, 0); // after the result is on screen, never before the owner taps Compare (D-010)
   } catch (e) {
     if (gen !== runGen) return;
     say('Something went wrong, nothing was compared. Please try again.');
+    if (!allRuns().length && curTk && curTk.gen === gen) refundTk(curTk); // C4b-1: the engine could not run = the credit comes back (once)
     if (!allRuns().length) { $('results').textContent = ''; $('empty').hidden = false; }
   } finally {
     if (tabs) { try { tabs.dispose(); } catch (_) { /* closed already */ } } if (tabs2) { try { tabs2.dispose(); } catch (_) { /* closed already */ } }
@@ -428,6 +452,7 @@ function onSubmit(ev) {
 
 document.addEventListener('DOMContentLoaded', function () {
   initCards();
+  try { CUIx = CUI.attach({ doc: document, win: window, cr: CR, sitekey: TS_SITEKEY }); CR.refreshBalance().then(function () {}, function () {}); } catch (_) { CUIx = null; } // C4b-1: without the screen part a Compare asks for the quick check never, so it stays closed (no free search)
   try { Car.make(document.querySelector('.perks'), document, window); } catch (_) { /* the slider is only decoration */ }
   $('form').addEventListener('submit', onSubmit);
   var qi = $('q'), qc = $('qclear');

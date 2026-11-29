@@ -31,6 +31,12 @@
     </div>
     <button id="go" class="btn" type="submit"><span id="golabel">Compare</span><svg class="bchev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </form>
+  <button id="credbtn" class="credchip" type="button" aria-expanded="false" aria-controls="credpanel" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M13 2L5 13.5h5.5L9.5 22 19 9.8h-5.6L13 2z" fill="currentColor"/></svg><span id="credtxt" class="cc-t">Free searches included</span><span id="credact" class="cc-a">Enter code</span></button>
+  <section id="credpanel" class="credpanel" hidden aria-label="Credit code">
+    <label for="credcode" class="sr">Credit code</label>
+    <div class="cp-row"><input id="credcode" type="text" placeholder="SS-XXXX-XXXX-XXXX" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><button id="credapply" class="cp-go" type="button">Apply</button></div>
+    <p id="credmsg" class="note" role="status" aria-live="polite">One search uses one credit. Your code stays on this phone.</p>
+  </section>
   <button id="cardsbtn" class="cardsrow" type="button" aria-expanded="false" aria-controls="cardspanel">
     <span class="cr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 10h19" stroke="currentColor" stroke-width="1.8"/><path d="M6 15.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
     <span class="cr-txt"><span class="cr-t">Card offers</span><span id="cardsub" class="cr-s">Add your cards to estimate bank offers</span></span>
@@ -67,6 +73,7 @@
   <section id="empty" class="empty" hidden></section>
 </main>
 <footer class="wrap foot"><p id="footnote"></p><p class="slogan">SmartSetu &ndash; Shop Smarter, Save Bigger</p></footer>
+<div id="tsmodal" class="tsmodal" hidden role="dialog" aria-modal="true" aria-labelledby="tstitle"><div class="tsbox"><h2 id="tstitle">Quick check</h2><p>One quick check before your free searches. It runs only once on this phone.</p><div id="tswidget"></div><p id="tsmsg" class="tsmsg" role="status" aria-live="polite"></p><button id="tscancel" class="ts-cancel" type="button">Cancel</button></div></div>
 <script src="bundle.js"></script>
 <script src="pagesnap.js"></script>
 <script src="snapdoc.js"></script>

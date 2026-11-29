@@ -17,12 +17,16 @@ function withTimeout(p, ms) {
 function make(deps) {
   deps = deps || {};
   var url = typeof deps.url === 'string' && /^https:\/\/[^\s]+$/.test(deps.url) ? deps.url : '';
+  var auth = typeof deps.auth === 'function' ? deps.auth : null; // C5 (D-172): () => { ticket, dev } of the search that paid a credit, or null = no AI for this search. Without this dep the calls go out as before (Node tests).
   var post = typeof deps.post === 'function' ? deps.post : null, now = typeof deps.now === 'function' ? deps.now : Date.now;
   var rwMs = deps.rewriteMs > 0 ? deps.rewriteMs : 6000, clMs = deps.classifyMs > 0 ? deps.classifyMs : 8000, cool = deps.cooldownMs >= 0 ? deps.cooldownMs : 60000;
   var memR = {}, memC = {}, nR = 0, nC = 0, downUntil = 0, stat = { calls: 0, failed: 0, cached: 0, paused: 0 };
   function on() { return !!(url && post); }
   function trip(why) { stat.failed++; stat.lastFail = why; downUntil = now() + cool; }
-  function call(body, ms) { stat.calls++; return withTimeout(post(url, body, ms), ms + 500); }
+  function call(body, ms) {
+    if (auth) { var a = null; try { a = auth(); } catch (_) { a = null; } if (!a || typeof a.ticket !== 'string' || typeof a.dev !== 'string') return Promise.resolve({ ok: false, reason: 'no_ticket' }); body = Object.assign({}, body, { ticket: a.ticket, dev: a.dev }); }
+    stat.calls++; return withTimeout(post(url, body, ms), ms + 500);
+  }
 
   // q -> { ok:true, search, max_price, cached } | { ok:false, reason }
   function rewrite(q) {

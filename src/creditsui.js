@@ -1,0 +1,79 @@
+/* smartsetu app / creditsui v1 (C4b-1, D-167). The small credit screen: a chip with the balance, an "Enter code" panel, and the one-time Turnstile check before the first free
+ * search. Draws with textContent only. The Turnstile script is loaded only when a phone without any account presses Compare (explicit rendering, Cloudflare docs, V-642).
+ * Whether the widget runs inside the Android WebView is NOT verified until the real APK (V-640). */
+'use strict';
+var TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+
+function attach(o) {
+  var doc = o.doc, win = o.win, cr = o.cr, sitekey = o.sitekey, $ = function (id) { return doc.getElementById(id); };
+  var chip = $('credbtn'), txt = $('credtxt'), act = $('credact'), panel = $('credpanel'), inp = $('credcode'), apply = $('credapply'), msg = $('credmsg');
+  var modal = $('tsmodal'), wbox = $('tswidget'), tmsg = $('tsmsg'), tcancel = $('tscancel'), pending = null, wid = null;
+
+  function show(s) {
+    if (!chip) return;
+    chip.hidden = !s.on;
+    if (!s.on) { panel.hidden = true; return; }
+    var t;
+    if (!s.has) t = 'Free searches included';
+    else if (s.balance == null) t = 'Credits';
+    else t = s.balance + (s.balance === 1 ? ' search left' : ' searches left');
+    txt.textContent = t; act.textContent = s.has && s.kind === 'paid' ? 'Change code' : 'Enter code';
+  }
+  function setOpen(open) { panel.hidden = !open; chip.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { inp.focus(); } catch (_) { /* focus is optional */ } } }
+  function onApply() {
+    var v = inp.value; if (!v.trim()) { msg.textContent = 'Type your code first.'; return; }
+    apply.disabled = true; msg.textContent = 'Checking the code...';
+    cr.enterCode(v).then(function (r) {
+      apply.disabled = false;
+      if (r.ok) { inp.value = ''; msg.textContent = typeof r.balance === 'number' ? 'Code added. ' + r.balance + (r.balance === 1 ? ' search left.' : ' searches left.') : 'Code added.'; }
+      else msg.textContent = r.msg;
+    }, function () { apply.disabled = false; msg.textContent = cr.MSG.generic; });
+  }
+
+  function loadScript() {
+    return new Promise(function (resolve, reject) {
+      if (win.turnstile && typeof win.turnstile.render === 'function') { resolve(); return; }
+      var s = doc.createElement('script'); s.src = TS_SRC; s.async = true; s.defer = true;
+      s.onload = function () { resolve(); }; s.onerror = function () { reject(new Error('script')); };
+      doc.head.appendChild(s);
+    });
+  }
+  function closeModal() {
+    if (wid != null) { try { win.turnstile.remove(wid); } catch (_) { /* already gone */ } wid = null; }
+    wbox.textContent = ''; tmsg.textContent = ''; modal.hidden = true;
+  }
+  // -> Promise<string|null>: a Turnstile token, or null when the member cancels or the check cannot load
+  function askToken() {
+    if (pending) return pending;
+    pending = new Promise(function (resolve) {
+      var done = false;
+      function finish(tok) { if (done) return; done = true; closeModal(); pending = null; resolve(tok || null); }
+      tcancel.onclick = function () { finish(null); };
+      modal.hidden = false; tmsg.textContent = 'Loading the quick check...';
+      loadScript().then(function () {
+        if (done) return;
+        tmsg.textContent = '';
+        try {
+          wid = win.turnstile.render(wbox, {
+            sitekey: sitekey, theme: 'light', size: 'flexible',
+            callback: function (token) { finish(token); },
+            'error-callback': function () { if (!done) tmsg.textContent = 'The quick check could not finish. Check your internet, then try Cancel and Compare again.'; },
+            'expired-callback': function () { if (!done) tmsg.textContent = 'The quick check expired. Please tap Cancel and press Compare again.'; }
+          });
+          if (wid == null) finish(null);
+        } catch (_) { finish(null); }
+      }, function () { finish(null); });
+    });
+    return pending;
+  }
+
+  if (chip) {
+    chip.addEventListener('click', function () { setOpen(panel.hidden); });
+    apply.addEventListener('click', onApply);
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); onApply(); } });
+    cr.onChange(show); show(cr.state());
+  }
+  return { askToken: askToken, show: show };
+}
+
+module.exports = { attach: attach, TS_SRC: TS_SRC, version: '1' };
