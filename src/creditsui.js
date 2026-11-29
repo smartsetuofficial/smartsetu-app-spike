@@ -17,7 +17,7 @@ function attach(o) {
     if (!s.on) { panel.hidden = true; return; }
     var t;
     var free = s.has && s.kind === 'trial'; // C6d: a free trial says so, a paid code does not
-    if (!s.has) t = TRIAL_SHOWN + ' free searches';
+    if (!s.has) t = typeof s.peek === 'number' ? (s.peek === 0 ? 'Free searches used' : s.peek + (s.peek === 1 ? ' free search left' : ' free searches left')) : TRIAL_SHOWN + ' free searches'; // C6e: a reinstalled phone shows what was left
     else if (s.balance == null) t = free ? 'Free searches' : 'Credits';
     else if (free && s.balance === 0) t = 'Free searches used';
     else t = s.balance + (free ? ' free ' : ' ') + (s.balance === 1 ? 'search left' : 'searches left');

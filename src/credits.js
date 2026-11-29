@@ -38,7 +38,7 @@ function make(deps) {
   var url = typeof deps.url === 'string' && /^https:\/\/[^\s]+$/.test(deps.url) ? deps.url.replace(/\/+$/, '') : '';
   var post = typeof deps.post === 'function' ? deps.post : null; // post(url, body, ms) -> Promise<{ status, data }>, it never throws on a non-200 status
   var store = deps.storage || null, rand = typeof deps.rand === 'function' ? deps.rand : null, sha = typeof deps.sha256 === 'function' ? deps.sha256 : null;
-  var ver = typeof deps.version === 'string' ? deps.version : '0.0.0', ms = deps.ms > 0 ? deps.ms : 12000, mem = {}, lastBal = null, listeners = [];
+  var ver = typeof deps.version === 'string' ? deps.version : '0.0.0', ms = deps.ms > 0 ? deps.ms : 12000, mem = {}, lastBal = null, peekBal = null, listeners = [];
 
   function get(k) { try { if (store) { var v = store.getItem(k); return v == null ? '' : String(v); } } catch (_) { /* memory only */ } return mem[k] || ''; }
   function set(k, v) { mem[k] = v; try { if (store) store.setItem(k, v); } catch (_) { /* memory only */ } }
@@ -48,7 +48,7 @@ function make(deps) {
   function device() { var d = get(KEY.dev); if (!HEX_RE.test(d)) { d = hex32(); if (d) set(KEY.dev, d); } return d; }
   function account() { var c = normCode(get(KEY.code)); if (CODE_RE.test(c)) return { code: c, kind: 'paid' }; var t = normCode(get(KEY.trial)); if (TRIAL_RE.test(t)) return { code: t, kind: 'trial' }; return null; }
   function say(b) { lastBal = b; if (typeof b === 'number') set(KEY.bal, String(b)); listeners.forEach(function (f) { try { f(state()); } catch (_) { /* a display problem never stops a search */ } }); }
-  function state() { var a = account(), b = lastBal; if (b == null) { var s = get(KEY.bal); b = s !== '' && isFinite(Number(s)) ? Number(s) : null; } return { on: on(), has: !!a, kind: a ? a.kind : null, balance: a ? b : null }; }
+  function state() { var a = account(), b = lastBal; if (b == null) { var s = get(KEY.bal); b = s !== '' && isFinite(Number(s)) ? Number(s) : null; } return { on: on(), has: !!a, kind: a ? a.kind : null, balance: a ? b : null, peek: a ? null : peekBal }; }
   function onChange(f) { if (typeof f === 'function') listeners.push(f); }
   function call(path, body) { return withTimeout(post(url + path, body, ms), ms + 1000).then(function (r) { return { status: r && r.status, data: r && r.data && typeof r.data === 'object' ? r.data : {} }; }); }
   function map(r) { // a non-200 answer of the Worker -> { ok:false, code, msg }
@@ -73,8 +73,23 @@ function make(deps) {
       return { ok: true, balance: r.data.balance, kind: r.data.kind };
     }, netFail);
   }
+  // C6e (D-177): a phone with no account (new install or reinstall) asks the Worker what is left of its trial. Read only: it only SHOWS the number on the chip, nothing is stored or created here.
+  function peek() {
+    if (!on() || account() || typeof deps.aid !== 'function') return Promise.resolve({ ok: false, code: 'none' });
+    return aidHash().then(function (ah) {
+      if (!ah) return { ok: false, code: 'none' };
+      return call('/phone', { aid: ah, v: ver }).then(function (r) {
+        if (r.status === 200 && r.data.ok === true && r.data.known === true && typeof r.data.balance === 'number' && r.data.balance >= 0 && !account()) {
+          peekBal = r.data.balance; listeners.forEach(function (f) { try { f(state()); } catch (_) { /* a display problem never stops a search */ } });
+          return { ok: true, balance: r.data.balance };
+        }
+        return { ok: false, code: 'none' };
+      }, function () { return { ok: false, code: 'net' }; });
+    });
+  }
   function refreshBalance() {
-    var a = account(); if (!on() || !a) return Promise.resolve({ ok: false, code: 'none' });
+    var a = account(); if (on() && !a) return peek();
+    if (!on() || !a) return Promise.resolve({ ok: false, code: 'none' });
     return call('/balance', { code: a.code }).then(function (r) {
       if (r.status === 200 && r.data.ok && !r.data.disabled) { say(r.data.balance); return { ok: true, balance: r.data.balance }; }
       return r.status === 200 ? { ok: false, code: 'disabled', msg: MSG.disabled } : map(r);

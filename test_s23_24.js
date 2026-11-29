@@ -60,7 +60,7 @@ function capTest() {
   });
 }
 // ---- version
-ck('app version 0.10.35', /VERSION = '0\.10\.35'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.35', 0);
+ck('app version 0.10.36', /VERSION = '0\.10\.36'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.36', 0);
 capTest().then(function () {
   console.log('test_s23_24: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
