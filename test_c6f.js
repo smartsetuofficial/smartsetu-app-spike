@@ -11,7 +11,7 @@ var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.pa
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), crs = rd('src/credits.js'), mig = rd('../credits-worker/migrate_c6f.sql');
 
 // ---- source checks ----
-ck('S1 version 0.10.37 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.37'/.test(app) && pkg.version === '0.10.37' && lock.version === '0.10.37' && lock.packages[''].version === '0.10.37');
+ck('S1 version 0.10.38 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.38'/.test(app) && pkg.version === '0.10.38' && lock.version === '0.10.38' && lock.packages[''].version === '0.10.38');
 ck('S2 table phone_codes is in schema and migration, the migration is safe to run twice and never drops or deletes', /CREATE TABLE IF NOT EXISTS phone_codes/.test(schema) && /CREATE TABLE IF NOT EXISTS phone_codes/.test(mig) && !/DROP|DELETE|ALTER/i.test(mig));
 ck('S3 the Worker never binds the raw phone id and never stores the code (only hashes)', !/bind\([^)]*\bb\.aid\b/.test(hsrc) && !/INTO phone_codes\([^)]*\bcode\b[,)]/.test(hsrc) && /INSERT OR REPLACE INTO phone_codes\(aid_hash, code_hash, dev, first_seen\)/.test(hsrc));
 ck('S4 doPhone stays read only', (function () { var a = hsrc.indexOf('async function doPhone'), b = hsrc.indexOf('async function doLink'); var s = hsrc.slice(a, b); return a > 0 && b > a && !/INSERT|UPDATE|DELETE/i.test(s); })());
@@ -42,7 +42,7 @@ async function main() {
   // a "phone" = new storage. The same Android ID on a new storage = a reinstall.
   function phone(w, aid, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.37', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
+    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.38', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
     return { cr: CRE.make(o), mem: mem };
   }
   var tok = async function () { return 'tok'; };
@@ -96,43 +96,43 @@ async function main() {
     var ah = await (async function () { return crypto.createHash('sha256').update('ss-aid-1:' + AID1).digest('hex'); })();
     var devA = pa.mem.ss_dev, rid = function () { return crypto.randomBytes(16).toString('hex'); }, qh = crypto.randomBytes(32).toString('hex');
     w.tick(11000);
-    var s1 = await w.post(URL0 + '/spend', { aid: ah, dev: devA, rid: rid(), qh: qh, v: '0.10.37' });
+    var s1 = await w.post(URL0 + '/spend', { aid: ah, dev: devA, rid: rid(), qh: qh, v: '0.10.38' });
     ck('D1 spend by phone with the right device id works', s1.status === 200 && s1.data.ok === true, s1);
     w.tick(11000);
-    var s2 = await w.post(URL0 + '/spend', { aid: ah, dev: crypto.randomBytes(16).toString('hex'), rid: rid(), qh: qh, v: '0.10.37' });
+    var s2 = await w.post(URL0 + '/spend', { aid: ah, dev: crypto.randomBytes(16).toString('hex'), rid: rid(), qh: qh, v: '0.10.38' });
     ck('D2 spend by phone with another device id is refused (403 device_limit)', s2.status === 403 && s2.data.reason === 'device_limit', s2);
     w.tick(11000);
-    var s3 = await w.post(URL0 + '/spend', { aid: crypto.randomBytes(32).toString('hex'), dev: devA, rid: rid(), qh: qh, v: '0.10.37' });
+    var s3 = await w.post(URL0 + '/spend', { aid: crypto.randomBytes(32).toString('hex'), dev: devA, rid: rid(), qh: qh, v: '0.10.38' });
     ck('D3 spend by an unknown phone is 401 bad_code', s3.status === 401 && s3.data.reason === 'bad_code', s3);
-    var s4 = await w.post(URL0 + '/spend', { aid: 'NOTHEX', dev: devA, rid: rid(), qh: qh, v: '0.10.37' });
+    var s4 = await w.post(URL0 + '/spend', { aid: 'NOTHEX', dev: devA, rid: rid(), qh: qh, v: '0.10.38' });
     ck('D4 spend by a malformed phone hash is 400 bad_request', s4.status === 400 && s4.data.reason === 'bad_request', s4);
-    var lk1 = await w.post(URL0 + '/link', { key: 'SS-AAAA-BBBB-CCCC', aid: ah, dev: devA, v: '0.10.37' });
+    var lk1 = await w.post(URL0 + '/link', { key: 'SS-AAAA-BBBB-CCCC', aid: ah, dev: devA, v: '0.10.38' });
     ck('D5 /link with an unknown paid code is 404 bad_code', lk1.status === 404 && lk1.data.reason === 'bad_code', lk1);
-    var lk2 = await w.post(URL0 + '/link', { key: m.code, aid: ah, dev: crypto.randomBytes(16).toString('hex'), v: '0.10.37' });
+    var lk2 = await w.post(URL0 + '/link', { key: m.code, aid: ah, dev: crypto.randomBytes(16).toString('hex'), v: '0.10.38' });
     ck('D6 /link with a device the code was never used on is refused (device_unknown) and adds no device', lk2.status === 403 && lk2.data.reason === 'device_unknown' && devCount(w) === 1, lk2);
-    var lk3 = await w.post(URL0 + '/link', { key: m.code, aid: ah, v: '0.10.37' });
+    var lk3 = await w.post(URL0 + '/link', { key: m.code, aid: ah, v: '0.10.38' });
     ck('D7 /link without a device id is 400', lk3.status === 400, lk3);
-    var ph = await w.post(URL0 + '/phone', { aid: ah, v: '0.10.37' });
+    var ph = await w.post(URL0 + '/phone', { aid: ah, v: '0.10.38' });
     ck('D8 /phone of a tied phone answers only ok, known, kind, balance, dev', ph.status === 200 && JSON.stringify(Object.keys(ph.data).sort()) === JSON.stringify(['balance', 'dev', 'kind', 'known', 'ok']) && ph.data.kind === 'paid', ph);
-    var ph2 = await w.post(URL0 + '/phone', { aid: crypto.randomBytes(32).toString('hex'), v: '0.10.37' });
+    var ph2 = await w.post(URL0 + '/phone', { aid: crypto.randomBytes(32).toString('hex'), v: '0.10.38' });
     ck('D9 /phone of an unknown phone answers only ok and known false (as in C6e)', ph2.status === 200 && JSON.stringify(Object.keys(ph2.data).sort()) === JSON.stringify(['known', 'ok']) && ph2.data.known === false, ph2);
     // a tie row that points at a TRIAL account (never made by the app) must not spend
     var wt = world(); var pt = phone(wt, AID2); await spend(wt, pt, 1);
     var trh = accts(wt)[0].code_hash, ahT = crypto.createHash('sha256').update('ss-aid-1:' + 'ffeeddccbbaa9988').digest('hex');
     var hm = await (async function () { var k = await crypto.subtle.importKey('raw', new TextEncoder().encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); var sg = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('aid:' + ahT)); return Buffer.from(sg).toString('hex'); })();
     wt.db.raw.prepare('INSERT INTO phone_codes(aid_hash, code_hash, dev, first_seen) VALUES(?, ?, ?, ?)').run(hm, trh, pt.mem.ss_dev, 1);
-    wt.tick(11000); var s6 = await wt.post(URL0 + '/spend', { aid: ahT, dev: pt.mem.ss_dev, rid: crypto.randomBytes(16).toString('hex'), qh: qh, v: '0.10.37' });
+    wt.tick(11000); var s6 = await wt.post(URL0 + '/spend', { aid: ahT, dev: pt.mem.ss_dev, rid: crypto.randomBytes(16).toString('hex'), qh: qh, v: '0.10.38' });
     ck('D10 a tie row that points at a trial account is refused by /spend (401 bad_code)', s6.status === 401 && s6.data.reason === 'bad_code', s6);
-    var ph4 = await wt.post(URL0 + '/phone', { aid: ahT, v: '0.10.37' });
+    var ph4 = await wt.post(URL0 + '/phone', { aid: ahT, v: '0.10.38' });
     ck('D11 and /phone does not report it as paid', !(ph4.data.kind === 'paid'), ph4);
     // owner revokes the code
     await w.admin({ action: 'revoke', label: 'Ravi' });
     w.tick(11000);
-    var s5 = await w.post(URL0 + '/spend', { aid: ah, dev: devA, rid: rid(), qh: qh, v: '0.10.37' });
+    var s5 = await w.post(URL0 + '/spend', { aid: ah, dev: devA, rid: rid(), qh: qh, v: '0.10.38' });
     ck('E1 a revoked code stops the tied phone (403 disabled)', s5.status === 403 && s5.data.reason === 'disabled', s5);
-    var ph3 = await w.post(URL0 + '/phone', { aid: ah, v: '0.10.37' });
+    var ph3 = await w.post(URL0 + '/phone', { aid: ah, v: '0.10.38' });
     ck('E2 /phone of a revoked code does not restore (known false)', ph3.data.known === false, ph3);
-    var lk4 = await w.post(URL0 + '/link', { key: m.code, aid: ah, dev: devA, v: '0.10.37' });
+    var lk4 = await w.post(URL0 + '/link', { key: m.code, aid: ah, dev: devA, v: '0.10.38' });
     ck('E3 /link of a revoked code is 403 disabled', lk4.status === 403 && lk4.data.reason === 'disabled', lk4);
     await w.admin({ action: 'set_user', label: 'Ravi', enable: true });
   }

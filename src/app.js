@@ -17,7 +17,7 @@ var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel a
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.37';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.38';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -263,7 +263,7 @@ async function startRun(q, only) {
       curTk = null; say('Checking your credit...');
       var gr = await CR.gate(q, CUIx ? CUIx.askToken : null);
       if (gen !== runGen) { if (gr && gr.ok && gr.ticket) { try { CR.refund(gr.ticket).then(function () {}, function () {}); } catch (_) { /* refused twice anyway */ } } return; }
-      if (!gr.ok) { say(gr.msg); if (gr.code === 'no_credit' && CUIx && CUIx.noCredit) { try { CUIx.noCredit(gr.kind); } catch (_) { /* the message under the form stays */ } } try { $('msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } return; }
+      if (!gr.ok) { var shown = false; if (gr.code === 'no_credit' && CUIx && CUIx.noCredit) { try { CUIx.noCredit(gr.kind); shown = true; } catch (_) { /* the message under the form stays */ } } else if (CUIx && CUIx.notice) { try { shown = CUIx.notice(gr.code, gr.msg) === true; } catch (_) { /* the message under the form stays */ } } say(shown ? '' : gr.msg); if (!shown) { try { $('msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* older webview */ } } return; } // C6g (D-181): every credit problem opens the dialog; the line under the form stays only if the dialog cannot open
       say(''); if (gr.ticket) curTk = { ticket: gr.ticket, gen: gen, done: false, ai: gr.ai };
     }
     live.q = q; live.t0 = Date.now(); live.scrolled = extra; live.firstAt = 0;
@@ -455,6 +455,7 @@ function onSubmit(ev) {
 document.addEventListener('DOMContentLoaded', function () {
   initCards();
   try { CUIx = CUI.attach({ doc: document, win: window, cr: CR, sitekey: TS_SITEKEY }); CR.refreshBalance().then(function () {}, function () {}); } catch (_) { CUIx = null; } // C4b-1: without the screen part a Compare asks for the quick check never, so it stays closed (no free search)
+  try { var lastRef = 0, refAgain = function () { var t = Date.now(); if (t - lastRef < 3000 || busy) return; lastRef = t; CR.refreshBalance().then(function () {}, function () {}); }; document.addEventListener('visibilitychange', function () { if (!document.hidden) refAgain(); }); window.addEventListener('focus', refAgain); } catch (_) { /* a display problem never stops a search */ } // C6g (D-181): coming back to the app shows the balance the server holds now (admin Set or Add shows without pressing Compare)
   try { Car.make(document.querySelector('.perks'), document, window); } catch (_) { /* the slider is only decoration */ }
   $('form').addEventListener('submit', onSubmit);
   var qi = $('q'), qc = $('qclear');
