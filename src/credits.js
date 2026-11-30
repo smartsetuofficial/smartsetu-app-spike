@@ -12,6 +12,7 @@ var MSG = {
   noCredit: 'You have no searches left. To get credits, write to contact@smartsetu.in, then tap Get credits and enter your code.',
   disabled: 'This code is not active. Please write to contact@smartsetu.in.',
   deviceLimit: 'This code is already used on the most phones it allows. Please write to contact@smartsetu.in.',
+  unlinked: 'This phone is no longer tied to your code. Please tap Get credits and enter your code once more.',
   badCode: 'This code was not found. Please check it and try again.',
   badFormat: 'Please type the code exactly as you got it, for example SS-ABCD-EFGH-JKLM.',
   turnstile: 'The quick check did not pass. Please press Compare and try again.',
@@ -21,7 +22,7 @@ var MSG = {
   generic: 'Something went wrong with the credit check. No credit was used. Please try again.',
   tooFast: function (ms) { return 'Please wait ' + Math.max(1, Math.ceil((ms || 10000) / 1000)) + ' seconds, then press Compare again. No credit was used.'; }
 };
-var KEY = { dev: 'ss_dev', code: 'ss_code', trial: 'ss_trial', bal: 'ss_bal', aid: 'ss_aid' };
+var KEY = { dev: 'ss_dev', code: 'ss_code', trial: 'ss_trial', bal: 'ss_bal', aid: 'ss_aid', pl: 'ss_pl', pp: 'ss_pp' };
 var CODE_RE = /^[A-Z0-9-]{8,64}$/, HEX_RE = /^[a-f0-9]{32}$/, TRIAL_RE = /^TR-[A-F0-9]{32}$/;
 
 function normCode(c) { return typeof c === 'string' ? c.trim().toUpperCase() : ''; }
@@ -46,7 +47,7 @@ function make(deps) {
   function on() { return !!(url && post && rand); }
   function hex32() { var h = String(rand(16) || '').toLowerCase(); return HEX_RE.test(h) ? h : ''; }
   function device() { var d = get(KEY.dev); if (!HEX_RE.test(d)) { d = hex32(); if (d) set(KEY.dev, d); } return d; }
-  function account() { var c = normCode(get(KEY.code)); if (CODE_RE.test(c)) return { code: c, kind: 'paid' }; var t = normCode(get(KEY.trial)); if (TRIAL_RE.test(t)) return { code: t, kind: 'trial' }; return null; }
+  function account() { var c = normCode(get(KEY.code)); if (CODE_RE.test(c)) return { code: c, kind: 'paid' }; if (get(KEY.pp) === '1') return { code: '', kind: 'paid', byPhone: true }; var t = normCode(get(KEY.trial)); if (TRIAL_RE.test(t)) return { code: t, kind: 'trial' }; return null; }
   function say(b) { lastBal = b; if (typeof b === 'number') set(KEY.bal, String(b)); listeners.forEach(function (f) { try { f(state()); } catch (_) { /* a display problem never stops a search */ } }); }
   function state() { var a = account(), b = lastBal; if (b == null) { var s = get(KEY.bal); b = s !== '' && isFinite(Number(s)) ? Number(s) : null; } return { on: on(), has: !!a, kind: a ? a.kind : null, balance: a ? b : null, peek: a ? null : peekBal }; }
   function onChange(f) { if (typeof f === 'function') listeners.push(f); }
@@ -69,7 +70,7 @@ function make(deps) {
     return call('/balance', { code: c }).then(function (r) {
       if (r.status !== 200 || !r.data.ok) return map(r);
       if (r.data.disabled) return { ok: false, code: 'disabled', msg: MSG.disabled };
-      set(KEY.code, c); say(typeof r.data.balance === 'number' ? r.data.balance : null);
+      set(KEY.code, c); del(KEY.pp); say(typeof r.data.balance === 'number' ? r.data.balance : null);
       return { ok: true, balance: r.data.balance, kind: r.data.kind };
     }, netFail);
   }
@@ -79,6 +80,10 @@ function make(deps) {
     return aidHash().then(function (ah) {
       if (!ah) return { ok: false, code: 'none' };
       return call('/phone', { aid: ah, v: ver }).then(function (r) {
+        if (r.status === 200 && r.data.ok === true && r.data.known === true && r.data.kind === 'paid' && typeof r.data.balance === 'number' && r.data.balance >= 0 && HEX_RE.test(String(r.data.dev || '')) && !account()) {
+          set(KEY.dev, r.data.dev); set(KEY.pp, '1'); say(r.data.balance); // C6f (D-180): the phone gets its paid code back (as a tie, not as the code) and keeps its old device slot
+          return { ok: true, balance: r.data.balance, restored: true };
+        }
         if (r.status === 200 && r.data.ok === true && r.data.known === true && typeof r.data.balance === 'number' && r.data.balance >= 0 && !account()) {
           peekBal = r.data.balance; listeners.forEach(function (f) { try { f(state()); } catch (_) { /* a display problem never stops a search */ } });
           return { ok: true, balance: r.data.balance };
@@ -90,6 +95,14 @@ function make(deps) {
   function refreshBalance() {
     var a = account(); if (on() && !a) return peek();
     if (!on() || !a) return Promise.resolve({ ok: false, code: 'none' });
+    if (a.byPhone) return aidHash().then(function (ah) { // C6f: a tied phone asks /phone for its balance
+      if (!ah) return { ok: false, code: 'none' };
+      return call('/phone', { aid: ah, v: ver }).then(function (r) {
+        if (r.status === 200 && r.data.ok === true && r.data.known === true && r.data.kind === 'paid' && typeof r.data.balance === 'number') { say(r.data.balance); return { ok: true, balance: r.data.balance }; }
+        if (r.status === 200 && r.data.ok === true) { del(KEY.pp); say(null); return { ok: false, code: 'unlinked', msg: MSG.unlinked }; }
+        return map(r);
+      }, netFail);
+    });
     return call('/balance', { code: a.code }).then(function (r) {
       if (r.status === 200 && r.data.ok && !r.data.disabled) { say(r.data.balance); return { ok: true, balance: r.data.balance }; }
       return r.status === 200 ? { ok: false, code: 'disabled', msg: MSG.disabled } : map(r);
@@ -124,6 +137,11 @@ function make(deps) {
     return aidP;
   }
   function linkOnce(a) { // a trial made by an older build is tied to this phone once (the Worker keeps only a hash)
+    if (a && a.kind === 'paid' && !a.byPhone && get(KEY.pl) !== a.code && typeof deps.aid === 'function') { // C6f (D-180): a paid code is tied to this phone with its device id
+      var dv = device(); if (!dv) return;
+      aidHash().then(function (ah) { if (!ah) return null; return call('/link', { key: a.code, aid: ah, dev: dv, v: ver }).then(function (r) { if (r.status === 200 && r.data.ok) set(KEY.pl, a.code); }); }).then(function () {}, function () {});
+      return;
+    }
     if (!a || a.kind !== 'trial' || get(KEY.aid) === '1' || typeof deps.aid !== 'function') return;
     aidHash().then(function (ah) { if (!ah) return null; return call('/link', { key: a.code, aid: ah, v: ver }).then(function (r) { if (r.status === 200 && r.data.ok) set(KEY.aid, '1'); }); }).then(function () {}, function () {});
   }
@@ -137,17 +155,24 @@ function make(deps) {
   function gate(q, askToken) {
     if (!on()) return Promise.resolve({ ok: true, off: true, ticket: null });
     var d = device(); if (!d) return Promise.resolve({ ok: false, code: 'no_random', msg: MSG.generic });
-    var step = account() ? Promise.resolve({ ok: true }) : Promise.resolve(typeof askToken === 'function' ? askToken() : null).then(function (tk) { return tk ? startTrial(tk) : { ok: false, code: 'no_token', msg: MSG.noCheck }; });
+    var step = (account() ? Promise.resolve() : peek().then(function () {}, function () {})).then(function () { // C6f: a phone tied to a paid code is restored BEFORE any free trial is considered
+      if (account()) return { ok: true };
+      return Promise.resolve(typeof askToken === 'function' ? askToken() : null).then(function (tk) { return tk ? startTrial(tk) : { ok: false, code: 'no_token', msg: MSG.noCheck }; });
+    });
     return step.then(function (t) {
       if (!t.ok) return t;
       var a = account(); if (!a) return { ok: false, code: 'no_account', msg: MSG.generic };
-      linkOnce(a);
-      return qhash(q).then(function (qh) {
+      if (a.kind === 'trial') linkOnce(a);
+      return (a.byPhone ? aidHash() : Promise.resolve('x')).then(function (ah) { if (!ah) return null; return qhash(q).then(function (qh) { return { ah: ah, qh: qh }; }); }).then(function (pq) {
+        if (!pq) return { ok: false, code: 'no_device_id', msg: MSG.noDeviceId };
+        var qh = pq.qh, ah = pq.ah;
         var rid = hex32(); if (!rid) return { ok: false, code: 'no_random', msg: MSG.generic };
-        var body = { code: a.code, dev: d, rid: rid, qh: qh, v: ver };
+        d = device(); // C6f: a restored phone adopted its old device id
+        var body = a.byPhone ? { aid: ah, dev: d, rid: rid, qh: qh, v: ver } : { code: a.code, dev: d, rid: rid, qh: qh, v: ver };
         function once() { return call('/spend', body); }
         function done(r) {
-          if (r.status === 200 && r.data.ok && typeof r.data.ticket === 'string') { say(r.data.balance); return { ok: true, ticket: r.data.ticket, balance: r.data.balance, ai: r.data.ai !== false }; }
+          if (r.status === 200 && r.data.ok && typeof r.data.ticket === 'string') { say(r.data.balance); if (a.kind === 'paid') linkOnce(a); /* C6f: after a first spend the device is known, so the phone can be tied to the code */ return { ok: true, ticket: r.data.ticket, balance: r.data.balance, ai: r.data.ai !== false }; }
+          if (r.data && r.data.reason === 'bad_code' && a.byPhone) { del(KEY.pp); return { ok: false, code: 'unlinked', msg: MSG.unlinked }; } // the tie is gone on the server: the member types the code once
           if (r.data && r.data.reason === 'bad_code' && a.kind === 'trial') { del(KEY.trial); return { ok: false, code: 'trial_gone', msg: MSG.noCheck }; } // the trial row is not on the server (reset): next Compare makes a new check
           var mm = map(r); if (mm.code === 'no_credit') mm.kind = a.kind; return mm; // the screen shows the no-credit dialog and needs to know free or paid
         }
