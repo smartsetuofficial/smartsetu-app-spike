@@ -4,6 +4,7 @@
  * Only stores that can sell the product are opened (storemap.js); the screen offers the others. Results are drawn as soon as the first store is read. */
 import { InAppBrowser, InvisibilityMode } from '@capgo/capacitor-inappbrowser';
 import { CapacitorHttp } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app'; /* C6h (D-182): the real Android resume event; visibilitychange and focus did not fire in this WebView (owner phone test of 0.10.38) */
 import { Device } from '@capacitor/device'; // C6d (D-176): Device.getId() = the Android ID (per app-signing key, user and device; it does not change on reinstall)
 var W = require('./webtabs.js');
 var C = require('./spike_core.js');
@@ -17,7 +18,7 @@ var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel a
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.38';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.39';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -455,7 +456,7 @@ function onSubmit(ev) {
 document.addEventListener('DOMContentLoaded', function () {
   initCards();
   try { CUIx = CUI.attach({ doc: document, win: window, cr: CR, sitekey: TS_SITEKEY }); CR.refreshBalance().then(function () {}, function () {}); } catch (_) { CUIx = null; } // C4b-1: without the screen part a Compare asks for the quick check never, so it stays closed (no free search)
-  try { var lastRef = 0, refAgain = function () { var t = Date.now(); if (t - lastRef < 3000 || busy) return; lastRef = t; CR.refreshBalance().then(function () {}, function () {}); }; document.addEventListener('visibilitychange', function () { if (!document.hidden) refAgain(); }); window.addEventListener('focus', refAgain); } catch (_) { /* a display problem never stops a search */ } // C6g (D-181): coming back to the app shows the balance the server holds now (admin Set or Add shows without pressing Compare)
+  try { var lastRef = 0, refAgain = function () { var t = Date.now(); if (t - lastRef < 3000 || busy) return; lastRef = t; CR.refreshBalance().then(function () {}, function () {}); }; document.addEventListener('visibilitychange', function () { if (!document.hidden) refAgain(); }); window.addEventListener('focus', refAgain); var onApp = function (n, f) { try { Promise.resolve(CapApp.addListener(n, f)).then(function () {}, function () {}); } catch (_) { /* a browser build has no native App plugin; the web events above stay */ } }; onApp('resume', refAgain); onApp('appStateChange', function (s) { if (s && s.isActive) refAgain(); }); /* C6h (D-182) */ } catch (_) { /* a display problem never stops a search */ } // C6g (D-181): coming back to the app shows the balance the server holds now (admin Set or Add shows without pressing Compare)
   try { Car.make(document.querySelector('.perks'), document, window); } catch (_) { /* the slider is only decoration */ }
   $('form').addEventListener('submit', onSubmit);
   var qi = $('q'), qc = $('qclear');

@@ -1,5 +1,5 @@
 /* S23-26 offline test (D-170). Run: node test_s23_26.js (from code/app-spike).
- * The WebView text zoom is set to 100 in both workflows (so rem boxes and text scale together on every phone), version 0.10.38, normFont stays as a fallback. */
+ * The WebView text zoom is set to 100 in both workflows (so rem boxes and text scale together on every phone), version 0.10.39, normFont stays as a fallback. */
 'use strict';
 var fs = require('fs'), path = require('path');
 var pass = 0, fail = 0;
@@ -18,9 +18,9 @@ wf.forEach(function (f) {
 });
 var app = fs.readFileSync(path.join(__dirname, 'src', 'app.js'), 'utf8');
 var pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
-ck('app version 0.10.38', /VERSION = '0\.10\.38'/.test(app) && pkg.version === '0.10.38', pkg.version);
+ck('app version 0.10.39', /VERSION = '0\.10\.39'/.test(app) && pkg.version === '0.10.39', pkg.version);
 var lock = JSON.parse(fs.readFileSync(path.join(__dirname, 'package-lock.json'), 'utf8'));
-ck('lock version 0.10.38 in both places', lock.version === '0.10.38' && lock.packages[''].version === '0.10.38');
+ck('lock version 0.10.39 in both places', lock.version === '0.10.39' && lock.packages[''].version === '0.10.39');
 var fg = fs.readFileSync(path.join(__dirname, 'www', 'fitguard.js'), 'utf8');
 ck('normFont stays as a fallback and does nothing at zoom 1 (|z-1| < 0.02)', /function normFont\(\)/.test(fg) && /Math\.abs\(z - 1\) < 0\.02/.test(fg));
 var css = fs.readFileSync(path.join(__dirname, 'www', 'app.css'), 'utf8');

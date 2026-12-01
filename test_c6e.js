@@ -11,7 +11,7 @@ var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.pa
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), crs = rd('src/credits.js'), cui = rd('src/creditsui.js');
 
 // ---- source checks ----
-ck('H1 version 0.10.38 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.38'/.test(app) && pkg.version === '0.10.38' && lock.version === '0.10.38' && lock.packages[''].version === '0.10.38');
+ck('H1 version 0.10.39 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.39'/.test(app) && pkg.version === '0.10.39' && lock.version === '0.10.39' && lock.packages[''].version === '0.10.39');
 ck('H2 the Worker route /phone exists, is read only (no INSERT, UPDATE, DELETE inside doPhone) and keeps only keyed hashes', /path === '\/phone'/.test(hsrc) && (function () { var a = hsrc.indexOf('async function doPhone'), b = hsrc.indexOf('async function doLink'); var body = hsrc.slice(a, b); return a > 0 && b > a && !/INSERT|UPDATE|DELETE|\.run\(/i.test(body) && /hmacHex\(env\.TICKET_SECRET, 'aid:'/.test(body) && !/bind\([^)]*\bb\.aid\b/.test(body); })());
 ck('H3 the app asks /phone only from refreshBalance when there is no account, and never stores the answer', /if \(on\(\) && !a\) return peek\(\);/.test(crs) && !/set\(KEY\.[a-z]+, String\(r\.data\.balance|set\(KEY\.bal, String\(peekBal/.test(crs) && /call\('\/phone', \{ aid: ah, v: ver \}\)/.test(crs));
 ck('H4 the 20 stays in ONE constant TRIAL_SHOWN for a brand new phone', (cui.match(/TRIAL_SHOWN = 20;/g) || []).length === 1 && !/\b20 free\b/.test(crs));
@@ -57,7 +57,7 @@ async function main() {
   // a "phone" = new storage. The same Android ID on a new storage = a reinstall.
   function phone(w, aid, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.38', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
+    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.39', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
     return { cr: CRE.make(o), mem: mem };
   }
   var tok = async function () { return 'tok'; };

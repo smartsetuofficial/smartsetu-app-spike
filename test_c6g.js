@@ -11,7 +11,7 @@ var app = rd('src/app.js'), ui_src = rd('src/creditsui.js'), pkg = JSON.parse(rd
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), panel = rd('../credits-worker/admin-panel/admin.html');
 
 // ---- source checks ----
-ck('S1 version 0.10.38 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.38'/.test(app) && pkg.version === '0.10.38' && lock.version === '0.10.38' && lock.packages[''].version === '0.10.38');
+ck('S1 version 0.10.39 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.39'/.test(app) && pkg.version === '0.10.39' && lock.version === '0.10.39' && lock.packages[''].version === '0.10.39');
 ck('S2 a failed Compare opens the dialog for every code and keeps the loose line only when the dialog cannot open', /CUIx\.notice\(gr\.code, gr\.msg\) === true/.test(app) && /say\(shown \? '' : gr\.msg\)/.test(app) && /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit/.test(app) && /else if \(CUIx && CUIx\.notice\)/.test(app));
 ck('S3 the app asks the server for the balance again when it comes back (visibility and focus), at most every 3 seconds and never during a search', /addEventListener\('visibilitychange'/.test(app) && /addEventListener\('focus', refAgain\)/.test(app) && /t - lastRef < 3000 \|\| busy/.test(app));
 ck('S4 the Worker delete and replace only act on paid codes, delete only on a revoked one, replace moves the balance with a guarded update', /act === 'delete_code' \|\| act === 'replace_code'/.test(hsrc) && /a\.kind === 'trial'\) return fail\(400, 'not_paid'\)/.test(hsrc) && /if \(!a\.disabled\) return fail\(409, 'not_revoked'\)/.test(hsrc) && /disabled = 0 AND balance = \?/.test(hsrc));
@@ -65,7 +65,7 @@ async function main() {
   // a "phone" = new storage. The same Android ID on a new storage = a reinstall.
   function phone(w, aid, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.38', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
+    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.39', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
     return { cr: CRE.make(o), mem: mem };
   }
   // typing a wrong code: dialog, and the panel line is the normal hint
@@ -81,7 +81,7 @@ async function main() {
   // ---- the Worker: replace and delete ----
   var tok = async function () { return 'tok'; };
   var bal = async function (w, code) { return (await w.post(URL0 + '/balance', { code: code })).data; };
-  var spendCode = async function (w, code, dev) { w.tick(11000); return w.post(URL0 + '/spend', { code: code, dev: dev, rid: crypto.randomBytes(16).toString('hex'), qh: crypto.randomBytes(16).toString('hex'), v: '0.10.38' }); };
+  var spendCode = async function (w, code, dev) { w.tick(11000); return w.post(URL0 + '/spend', { code: code, dev: dev, rid: crypto.randomBytes(16).toString('hex'), qh: crypto.randomBytes(16).toString('hex'), v: '0.10.39' }); };
   var rowsOf = async function (w) { return (await w.admin({ action: 'list', limit: 200 })).accounts; };
   var sum = function (rows) { return rows.reduce(function (s, a) { return s + a.balance; }, 0); };
   var count = function (w, t) { return w.db.raw.prepare('SELECT COUNT(*) n FROM ' + t).get().n; };
@@ -90,7 +90,7 @@ async function main() {
     var m = await w.admin({ action: 'mint', n: 50, label: 'rahul' });
     var s1 = await spendCode(w, m.code, DEV1);
     ck('W1 a code with 50 credits spent once has 49', s1.status === 200 && s1.data.balance === 49, s1);
-    var lk = await w.post(URL0 + '/link', { key: m.code, aid: AIDX, dev: DEV1, v: '0.10.38' });
+    var lk = await w.post(URL0 + '/link', { key: m.code, aid: AIDX, dev: DEV1, v: '0.10.39' });
     ck('W1b the phone is tied to the code', lk.status === 200 && count(w, 'phone_codes') === 1, lk);
     var before = sum(await rowsOf(w));
     var rp = await w.admin({ action: 'replace_code', sid: m.sid });
@@ -103,7 +103,7 @@ async function main() {
     var so = await spendCode(w, m.code, DEV1), sn = await spendCode(w, rp.code, DEV2);
     ck('W6 the old code cannot spend (403 disabled), the new code spends on a new phone (device 1 of 2) and takes one credit', so.status === 403 && so.data.reason === 'disabled' && sn.status === 200 && sn.data.balance === 48, [so, sn]);
     ck('W7 the new code has its own fresh device list (the old phone slot did not move)', w.db.raw.prepare('SELECT COUNT(*) n FROM devices WHERE code_hash LIKE ?').get(rp.sid + '%').n === 1);
-    var ph = await w.post(URL0 + '/phone', { aid: AIDX, v: '0.10.38' });
+    var ph = await w.post(URL0 + '/phone', { aid: AIDX, v: '0.10.39' });
     ck('W8 a phone tied to the old code is not restored from it (known false) after the replace', ph.status === 200 && ph.data.known === false, ph);
     var again = await w.admin({ action: 'replace_code', sid: m.sid });
     ck('W9 replacing a revoked code is refused (409 already_revoked)', again.ok === false && again.reason === 'already_revoked', again);
@@ -115,7 +115,7 @@ async function main() {
     ck('W12 deleting it again is 404 not_found', gone.ok === false && gone.reason === 'not_found', gone);
     var still = await bal(w, rp.code);
     ck('W13 the new code is untouched by the delete (still 48)', still.ok === true && still.balance === 48, still);
-    var tr = await w.post(URL0 + '/trial', { key: 'TR-' + crypto.randomBytes(16).toString('hex').toUpperCase(), dev: DEV1, aid: crypto.randomBytes(32).toString('hex'), token: 'tok', v: '0.10.38' });
+    var tr = await w.post(URL0 + '/trial', { key: 'TR-' + crypto.randomBytes(16).toString('hex').toUpperCase(), dev: DEV1, aid: crypto.randomBytes(32).toString('hex'), token: 'tok', v: '0.10.39' });
     var trows = (await rowsOf(w)).filter(function (a) { return a.kind === 'trial'; });
     if (trows.length) {
       var rt = await w.admin({ action: 'replace_code', sid: trows[0].sid }), dt = await w.admin({ action: 'delete_code', sid: trows[0].sid });
