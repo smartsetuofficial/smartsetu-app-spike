@@ -404,7 +404,7 @@ function pageUndef() { return undefined; }
   ok(fs.existsSync(relPath), 'D14 signed release workflow file exists');
   var ry = fs.existsSync(relPath) ? fs.readFileSync(relPath, 'utf8') : '';
   var secretLines = ry.split('\n').filter(function (l) { return /secrets\./.test(l); });
-  ok(/workflow_dispatch/.test(ry) && !/^\s+push:/m.test(ry) && secretLines.length === 2 && secretLines.every(function (l) { return /^\s+KS_(B64|PASS): \$\{\{ secrets\.SMARTSETU_KEYSTORE_(B64|PASS) \}\}$/.test(l); }) && !/echo[^\n]*\$\{?KS_PASS/.test(ry) && !/--ks-pass pass:/.test(ry), 'D14b release workflow: manual only, secrets only as env, password never echoed or put on the command line');
+  ok(/workflow_dispatch/.test(ry) && !/^\s+push:/m.test(ry) && secretLines.length === 3 && secretLines.every(function (l) { return /^\s+KS_(B64|PASS): \$\{\{ secrets\.SMARTSETU_KEYSTORE_(B64|PASS) \}\}$/.test(l) || /^\s+GH_TOKEN: \$\{\{ secrets\.RELEASES_TOKEN \}\}$/.test(l); }) && !/echo[^\n]*\$\{?KS_PASS/.test(ry) && !/--ks-pass pass:/.test(ry), 'D14b release workflow: manual only, secrets only as env, password never echoed or put on the command line');
   var iz = ry.indexOf('zipalign" -P 16 -f'), isg = ry.indexOf('apksigner" sign'), iv = ry.indexOf('apksigner" verify');
   ok(iz > 0 && isg > iz && iv > isg && /--ks-pass env:KS_PASS/.test(ry) && /EXPECTED_CERT_SHA256: '[0-9a-f]{64}'/.test(ry) && /smartsetu-release-apk/.test(ry) && /npm test/.test(ry) && /if: always\(\)/.test(ry) && /rm -f "\$RUNNER_TEMP\/release\.pfx"/.test(ry) && /package: name='in\.smartsetu\.app'/.test(ry), 'D14c release workflow: zipalign before apksigner, then verify, expected certificate pinned, key file removed, package name checked');
   var gi = read('.gitignore');

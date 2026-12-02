@@ -134,3 +134,22 @@ jobs:
           name: smartsetu-release-apk
           path: smartsetu-release.apk
           retention-days: 2
+      - name: Publish APK to the public releases repo (D-187)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$GH_TOKEN" ]; then
+            echo "RELEASES_TOKEN secret is missing. The APK is in the artifact, but no public release was made."
+            exit 1
+          fi
+          VER=$(node -p "require('./package.json').version")
+          TAG="v$VER"
+          REPO="smartsetuofficial/smartsetu-releases"
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "Release $TAG already exists in $REPO. Left unchanged."
+            exit 0
+          fi
+          cp smartsetu-release.apk "SmartSetu-$VER.apk"
+          gh release create "$TAG" "SmartSetu-$VER.apk" --repo "$REPO" --title "SmartSetu $VER" --notes "SmartSetu $VER, Android APK."
+          echo "Published $TAG to $REPO"
