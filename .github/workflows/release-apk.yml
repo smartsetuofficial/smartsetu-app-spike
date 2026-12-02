@@ -151,5 +151,6 @@ jobs:
             exit 0
           fi
           cp smartsetu-release.apk "SmartSetu-$VER.apk"
-          gh release create "$TAG" "SmartSetu-$VER.apk" --repo "$REPO" --title "SmartSetu $VER" --notes "SmartSetu $VER, Android APK."
+          cp smartsetu-release.apk SmartSetu.apk
+          gh release create "$TAG" "SmartSetu-$VER.apk" SmartSetu.apk --repo "$REPO" --title "SmartSetu $VER" --notes "SmartSetu $VER, Android APK."
           echo "Published $TAG to $REPO"
