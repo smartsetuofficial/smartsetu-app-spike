@@ -3,7 +3,6 @@
  * Whether the widget runs inside the Android WebView is NOT verified until the real APK (V-640). */
 'use strict';
 var TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-var TRIAL_SHOWN = 20; // number shown on the home chip BEFORE the first search; the server decides the real balance (trial_credits, D-167), so change both together
 var HINT = 'One search uses one credit. Have a code? Enter it above. Need credits? Write to contact@smartsetu.in.';
 
 function attach(o) {
@@ -17,7 +16,7 @@ function attach(o) {
     if (!s.on) { panel.hidden = true; return; }
     var t;
     var free = s.has && s.kind === 'trial'; // C6d: a free trial says so, a paid code does not
-    if (!s.has) t = typeof s.peek === 'number' ? (s.peek === 0 ? 'Free searches used' : s.peek + (s.peek === 1 ? ' free search left' : ' free searches left')) : TRIAL_SHOWN + ' free searches'; // C6e: a reinstalled phone shows what was left
+    if (!s.has) t = typeof s.peek === 'number' ? (s.peek === 0 ? 'Free searches used' : s.peek + (s.peek === 1 ? ' free search left' : ' free searches left')) : typeof s.trial === 'number' ? (s.trial === 0 ? 'No free searches' : s.trial + (s.trial === 1 ? ' free search' : ' free searches')) : 'Free searches'; // C6e: a reinstalled phone shows what was left; D-214: a new phone shows the number the Worker reports (the admin panel setting trial_credits), never a number written in the app; no answer (offline) = no number
     else if (s.balance == null) t = free ? 'Free searches' : 'Credits';
     else if (free && s.balance === 0) t = 'Free searches used';
     else t = s.balance + (free ? ' free ' : ' ') + (s.balance === 1 ? 'search left' : 'searches left');
@@ -105,4 +104,4 @@ function attach(o) {
   return { askToken: askToken, show: show, noCredit: noCredit, notice: notice };
 }
 
-module.exports = { attach: attach, TS_SRC: TS_SRC, TRIAL_SHOWN: TRIAL_SHOWN, HINT: HINT, version: '1' };
+module.exports = { attach: attach, TS_SRC: TS_SRC, HINT: HINT, version: '1' };

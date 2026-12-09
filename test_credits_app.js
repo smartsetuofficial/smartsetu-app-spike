@@ -10,7 +10,7 @@ function rd(f) { return fs.readFileSync(path.join(__dirname, f), 'utf8'); }
 
 // ---------- Part A: static wiring ----------
 var app = rd('src/app.js'), crs = rd('src/credits.js'), cui = rd('src/creditsui.js'), html = rd('www/index.html'), css = rd('www/app.css'), pkg = JSON.parse(rd('package.json'));
-ck('A1 version 0.10.40 in app.js and package.json', /VERSION = '0\.10\.40'/.test(app) && pkg.version === '0.10.40', pkg.version);
+ck('A1 version 0.10.41 in app.js and package.json', /VERSION = '0\.10\.41'/.test(app) && pkg.version === '0.10.41', pkg.version);
 ck('A2 app.js wires credits: require, Worker address, site key (public), one CR object', /require\('\.\/credits\.js'\)/.test(app) && /require\('\.\/creditsui\.js'\)/.test(app) && app.indexOf("CREDITS_URL = 'https://smartsetu-credits.smartsetuofficial.workers.dev'") > 0 && app.indexOf("TS_SITEKEY = '0x4AAAAAAGW5742tT1-7NOaV'") > 0 && (app.match(/CRE\.make\(/g) || []).length === 1);
 var iRun = app.indexOf('async function startRun'), iGate = app.indexOf('CR.gate(q, CUIx'), iLiveQ = app.indexOf('live.q = q; live.t0 = Date.now()');
 ck('A3 the gate sits inside startRun, before the engine starts, and only for a new search (not the "other stores" run)', iRun > 0 && iGate > iRun && iGate < iLiveQ && /if \(!extra\) \{ \/\/ C4b-1/.test(app));
@@ -21,10 +21,10 @@ ck('A7 /redeem is NOT used in the app (it belongs to the AI Worker, C5), no raw 
 ck('A8 no innerHTML, eval or fetch( in the new files; the check script loads only from challenges.cloudflare.com', !/innerHTML|eval\(|fetch\(/.test(crs + cui) && /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit$/.test(require('./src/creditsui.js').TS_SRC));
 var ids = (cui.match(/\$\('([a-z]+)'\)/g) || []).map(function (s) { return s.slice(3, -2); });
 ck('A9 every id creditsui.js reads exists in index.html (' + ids.length + ' ids)', ids.length >= 10 && ids.every(function (i) { return html.indexOf('id="' + i + '"') > 0; }), ids.filter(function (i) { return html.indexOf('id="' + i + '"') < 0; }));
-ck('A10 chip and panel wording: number shown, Get credits, contact address, hint equals the page text', /TRIAL_SHOWN \+ ' free searches'/.test(cui) && /'Get credits'/.test(cui) && /'Add credits'/.test(cui) && require('./src/creditsui.js').TRIAL_SHOWN === 20 && html.indexOf('>20 free searches</span>') > 0 && html.indexOf('>Get credits</span>') > 0 && html.indexOf(require('./src/creditsui.js').HINT + '</p>') > 0 && /Get credits/.test(CRE.MSG.noCredit) && !/'Enter code'|'Free searches included'|>Enter code<|>Free searches included</.test(cui + html));
+ck('A10 chip and panel wording: number shown, Get credits, contact address, hint equals the page text', /s\.trial \+ \(s\.trial === 1 \? ' free search' : ' free searches'\)/.test(cui) && /'Get credits'/.test(cui) && /'Add credits'/.test(cui) && require('./src/creditsui.js').TRIAL_SHOWN === undefined && html.indexOf('>Free searches</span>') > 0 && html.indexOf('>20 free searches</span>') < 0 && html.indexOf('>Get credits</span>') > 0 && html.indexOf(require('./src/creditsui.js').HINT + '</p>') > 0 && /Get credits/.test(CRE.MSG.noCredit) && !/'Enter code'|'Free searches included'|>Enter code<|>Free searches included</.test(cui + html));
 ck('A10 the credit chip and panel are between the search form and the card row; the check dialog is outside the layout (before the scripts)', html.indexOf('</form>') < html.indexOf('id="credbtn"') && html.indexOf('id="credpanel"') < html.indexOf('id="cardsbtn"') && html.indexOf('id="tsmodal"') > html.indexOf('</footer>') && html.indexOf('id="tsmodal"') < html.indexOf('bundle.js'));
 ck('A11 css defines every new class', ['.credchip', '.credpanel', '.tsmodal', '.tsbox', '#tswidget'].every(function (c) { return css.indexOf(c) >= 0; }));
-ck('A12 the chip starts hidden; the one number on the home chip (20) lives in ONE constant TRIAL_SHOWN, not in credits.js', /id="credbtn"[^>]*hidden/.test(html) && (cui.match(/TRIAL_SHOWN = 20;/g) || []).length === 1 && !/\b20 free\b/.test(crs));
+ck('A12 the chip starts hidden; no free-trial number is written in the app (D-214): the chip number comes from the Worker', /id="credbtn"[^>]*hidden/.test(html) && !/TRIAL_SHOWN/.test(cui) && !/\b\d+ free\b/.test(cui + crs + html));
 ck('A13 member messages name the official contact and every message is a string or a function', crs.indexOf('contact@smartsetu.in') > 0 && Object.keys(CRE.MSG).every(function (k) { return typeof CRE.MSG[k] === 'string' || typeof CRE.MSG[k] === 'function'; }));
 ck('A14 no secret-looking literal in the new files', !/(sk_|whsec|BEGIN [A-Z ]*PRIVATE|AKIA[0-9A-Z]{8}|ADMIN_SECRET|TURNSTILE_SECRET|TICKET_SECRET)/.test(crs + cui + app));
 
@@ -63,7 +63,7 @@ async function main() {
   }
   function phone(w, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var cr = CRE.make(Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.40', aid: async function () { return crypto.randomBytes(8).toString('hex'); }, rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, over || {}));
+    var cr = CRE.make(Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.41', aid: async function () { return crypto.randomBytes(8).toString('hex'); }, rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, over || {}));
     return { cr: cr, mem: mem };
   }
   var accts = function (w) { return w.db.raw.prepare('SELECT * FROM accounts').all(); };
@@ -135,7 +135,7 @@ async function main() {
   // kill switch and old app
   await w.admin({ action: 'set_config', key: 'kill_switch', value: 1 }); w.tick(11000); g = await p6.cr.gate('killed', noAsk);
   ck('B23 kill switch on = no search and the "off for now" message', g.ok === false && g.msg === CRE.MSG.off, g);
-  await w.admin({ action: 'set_config', key: 'kill_switch', value: 0 }); await w.admin({ action: 'set_config', key: 'min_app_version', value: '0.10.41' }); w.tick(11000); g = await p6.cr.gate('old app', noAsk);
+  await w.admin({ action: 'set_config', key: 'kill_switch', value: 0 }); await w.admin({ action: 'set_config', key: 'min_app_version', value: '0.10.42' }); w.tick(11000); g = await p6.cr.gate('old app', noAsk);
   ck('B24 an app older than the minimum version is told to update, no credit taken', g.ok === false && g.msg === CRE.MSG.update, g);
   await w.admin({ action: 'set_config', key: 'min_app_version', value: '0.0.0' });
   // trial row missing on the server (reset): the phone forgets it and asks for the check again

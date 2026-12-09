@@ -11,10 +11,10 @@ var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.pa
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), crs = rd('src/credits.js'), cui = rd('src/creditsui.js');
 
 // ---- source checks ----
-ck('H1 version 0.10.40 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.40'/.test(app) && pkg.version === '0.10.40' && lock.version === '0.10.40' && lock.packages[''].version === '0.10.40');
+ck('H1 version 0.10.41 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.41'/.test(app) && pkg.version === '0.10.41' && lock.version === '0.10.41' && lock.packages[''].version === '0.10.41');
 ck('H2 the Worker route /phone exists, is read only (no INSERT, UPDATE, DELETE inside doPhone) and keeps only keyed hashes', /path === '\/phone'/.test(hsrc) && (function () { var a = hsrc.indexOf('async function doPhone'), b = hsrc.indexOf('async function doLink'); var body = hsrc.slice(a, b); return a > 0 && b > a && !/INSERT|UPDATE|DELETE|\.run\(/i.test(body) && /hmacHex\(env\.TICKET_SECRET, 'aid:'/.test(body) && !/bind\([^)]*\bb\.aid\b/.test(body); })());
 ck('H3 the app asks /phone only from refreshBalance when there is no account, and never stores the answer', /if \(on\(\) && !a\) return peek\(\);/.test(crs) && !/set\(KEY\.[a-z]+, String\(r\.data\.balance|set\(KEY\.bal, String\(peekBal/.test(crs) && /call\('\/phone', \{ aid: ah, v: ver \}\)/.test(crs));
-ck('H4 the 20 stays in ONE constant TRIAL_SHOWN for a brand new phone', (cui.match(/TRIAL_SHOWN = 20;/g) || []).length === 1 && !/\b20 free\b/.test(crs));
+ck('H4 no free-trial number is written in the app: the chip number comes from the Worker (D-214)', !/TRIAL_SHOWN/.test(cui) && !/\b\d+ free\b/.test(cui + crs + rd('www/index.html')));
 
 // ---- chip texts with a fake page ----
 function elf(id) { var e = { id: id, hidden: false, textContent: '', disabled: false, value: '', l: {}, attrs: {}, addEventListener: function (t, f) { e.l[t] = f; }, setAttribute: function (k, v) { e.attrs[k] = v; }, focus: function () {}, scrollIntoView: function () {}, click: function () { if (e.l.click) e.l.click(); } }; return e; }
@@ -24,7 +24,10 @@ var cb = null, cur = { on: true, has: false, kind: null, balance: null };
 var ui = CUI.attach({ doc: { getElementById: function (i) { return els[i] || null; } }, win: {}, cr: { onChange: function (f) { cb = f; }, state: function () { return cur; }, MSG: CRE.MSG }, sitekey: 'x' });
 function chip(s) { cb(s); return els.credtxt.textContent + ' | ' + els.credact.textContent; }
 var base = { on: true, has: false, kind: null, balance: null };
-ck('J1 brand new phone (no answer): 20 free searches | Get credits', chip(Object.assign({}, base, { peek: null })) === '20 free searches | Get credits');
+ck('J1 brand new phone (no answer): Free searches | Get credits, no number', chip(Object.assign({}, base, { peek: null, trial: null })) === 'Free searches | Get credits');
+ck('J1b brand new phone, Worker says 10: 10 free searches | Get credits', chip(Object.assign({}, base, { peek: null, trial: 10 })) === '10 free searches | Get credits');
+ck('J1c Worker says 1 / 0', chip(Object.assign({}, base, { trial: 1 })) === '1 free search | Get credits' && chip(Object.assign({}, base, { trial: 0 })) === 'No free searches | Get credits');
+ck('J1d a reinstall peek wins over the trial number', chip(Object.assign({}, base, { peek: 8, trial: 10 })) === '8 free searches left | Get credits');
 ck('J2 reinstalled phone, 8 left: 8 free searches left | Get credits', chip(Object.assign({}, base, { peek: 8 })) === '8 free searches left | Get credits');
 ck('J3 reinstalled phone, 1 left', chip(Object.assign({}, base, { peek: 1 })) === '1 free search left | Get credits');
 ck('J4 reinstalled phone, 0 left: Free searches used', chip(Object.assign({}, base, { peek: 0 })) === 'Free searches used | Get credits');
@@ -57,7 +60,7 @@ async function main() {
   // a "phone" = new storage. The same Android ID on a new storage = a reinstall.
   function phone(w, aid, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.40', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
+    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.41', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
     return { cr: CRE.make(o), mem: mem };
   }
   var tok = async function () { return 'tok'; };
@@ -66,7 +69,7 @@ async function main() {
   var AID1 = 'a1b2c3d4e5f60718', AID2 = '0f9e8d7c6b5a4938';  var snap = function (w) { return JSON.stringify(accts(w)) + JSON.stringify(w.db.raw.prepare('SELECT * FROM phones').all()) + JSON.stringify(w.db.raw.prepare('SELECT * FROM devices').all()); };
   { var w = world(); var p1 = phone(w, AID1);
     var r0 = await p1.cr.refreshBalance();
-    ck('K1 brand new phone: the Worker does not know it, the chip keeps 20, nothing is created', r0.ok === false && p1.cr.state().peek === null && accts(w).length === 0 && w.db.raw.prepare('SELECT COUNT(*) n FROM phones').get().n === 0, r0);
+    ck('K1 brand new phone: the Worker does not know it, the chip gets the number the Worker reports (20 = default setting), nothing is created', r0.ok === false && p1.cr.state().peek === null && p1.cr.state().trial === 20 && accts(w).length === 0 && w.db.raw.prepare('SELECT COUNT(*) n FROM phones').get().n === 0, r0);
     var g = await spend(w, p1, 12);
     ck('K2 first install: 12 searches spent, 8 left', g.ok === true && g.balance === 8, g);
     var before = snap(w);
@@ -85,17 +88,33 @@ async function main() {
     var before10 = snap(w); var bad = await w.post('/phone', { aid: 'not-a-hash' }), none = await w.post('/phone', {});
     ck('K10 a bad or missing phone hash is a 400 and nothing changes', bad.status === 400 && none.status === 400 && snap(w) === before10);
     var offl = phone(w, AID1, { post: async function () { throw new Error('offline'); } }); var ro = await offl.cr.refreshBalance();
-    ck('K11 no internet: the check fails quietly, the chip keeps 20, nothing thrown', ro.ok === false && offl.cr.state().peek === null, ro);
+    ck('K11 no internet: the check fails quietly, no number is invented, nothing thrown', ro.ok === false && offl.cr.state().peek === null && offl.cr.state().trial === null, ro);
+  }
+  { // D-214: the chip number follows the admin panel setting and is the number the first search really gets
+    var wm = world(); await wm.admin({ action: 'set_config', key: 'trial_credits', value: 10 });
+    var pm = phone(wm, AID1); await pm.cr.refreshBalance();
+    ck('M1 admin sets trial_credits 10: a new phone is shown 10, nothing stored or created', pm.cr.state().trial === 10 && pm.cr.state().peek === null && accts(wm).length === 0 && Object.keys(pm.mem).filter(function (k) { return /trial|bal/i.test(k) && pm.mem[k] === '10'; }).length === 0);
+    var gm = await spend(wm, pm, 1);
+    ck('M2 the first search really starts from 10 (shown 10, balance after one search 9)', gm.ok === true && gm.balance === 9, gm);
+    var rawm = await wm.post('/phone', { aid: crypto.createHash('sha256').update('zzzz-other-phone').digest('hex') });
+    ck('M3 raw answer for a new phone holds only ok, known, trial_credits', rawm.status === 200 && Object.keys(rawm.data).sort().join(',') === 'known,ok,trial_credits' && rawm.data.known === false && rawm.data.trial_credits === 10, rawm);
+    await wm.admin({ action: 'set_config', key: 'trial_credits', value: 0 });
+    var pz = phone(wm, AID2); await pz.cr.refreshBalance();
+    ck('M4 admin sets 0: the new phone is shown 0 (No free searches)', pz.cr.state().trial === 0, pz.cr.state());
+    var badw = phone(wm, '0a1b2c3d4e5f6071', { post: async function () { return { status: 200, data: { ok: true, known: false, trial_credits: '10' } }; } }); await badw.cr.refreshBalance();
+    var badw2 = phone(wm, '0a1b2c3d4e5f6072', { post: async function () { return { status: 200, data: { ok: true, known: false, trial_credits: -3 } }; } }); await badw2.cr.refreshBalance();
+    var badw3 = phone(wm, '0a1b2c3d4e5f6073', { post: async function () { return { status: 200, data: { ok: true, known: false, trial_credits: 2.5 } }; } }); await badw3.cr.refreshBalance();
+    ck('M5 a text, negative, fractional or missing number from the Worker is ignored (no number shown)', badw.cr.state().trial === null && badw2.cr.state().trial === null && badw3.cr.state().trial === null);
   }
   { var w2 = world(); var q1 = phone(w2, AID1); await spend(w2, q1, 20);
     var q2 = phone(w2, AID1); var rr = await q2.cr.refreshBalance();
     ck('L1 a used-up phone shows 0 after a reinstall (the chip then says Free searches used)', rr.ok === true && rr.balance === 0 && q2.cr.state().peek === 0, rr);
     w2.db.raw.prepare('UPDATE accounts SET disabled = 1').run();
     var q3 = phone(w2, AID1); var rd2 = await q3.cr.refreshBalance();
-    ck('L2 a disabled trial is not shown (known false)', rd2.ok === false && q3.cr.state().peek === null, rd2);
+    ck('L2 a disabled trial is not shown (known false)', rd2.ok === false && q3.cr.state().peek === null && q3.cr.state().trial === null, rd2);
     w2.db.raw.prepare('DELETE FROM accounts').run();
     var q4 = phone(w2, AID1); var rd3 = await q4.cr.refreshBalance();
-    ck('L3 a phone row without an account behind it is not shown', rd3.ok === false && q4.cr.state().peek === null, rd3);
+    ck('L3 a phone row without an account behind it is not shown', rd3.ok === false && q4.cr.state().peek === null && q4.cr.state().trial === null, rd3);
   }
   { var w4 = world(); var u1 = phone(w4, AID1); await spend(w4, u1, 1);
     w4.db.raw.prepare("UPDATE accounts SET kind = 'paid'").run();
