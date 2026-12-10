@@ -5,28 +5,28 @@ var fs = require('fs'), path = require('path');
 var U = require('./www/updatenotice.js');
 var pass = 0, fail = 0;
 function ck(n, c, d) { if (c) pass++; else { fail++; console.log('FAIL ' + n + ' ' + JSON.stringify(d)); } }
-var GOOD = JSON.stringify({ schema: 1, latest: '0.10.42', url: 'https://smartsetu.in/app/' });
+var GOOD = JSON.stringify({ schema: 1, latest: '0.10.43', url: 'https://smartsetu.in/app/' });
 function store() { var d = {}; return { d: d, getItem: function (k) { return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; }, setItem: function (k, v) { d[k] = String(v); } }; }
 function mk(text, ver, st, clock, calls) { return U.make({ version: ver || '0.10.40', storage: st || store(), now: function () { return clock ? clock.t : 1000000; }, getText: function (u, ms) { if (calls) calls.push([u, ms]); if (text instanceof Error) return Promise.reject(text); return Promise.resolve(text); } }); }
 (async function () {
   // version compare
-  ck('1a higher patch is newer', U.newer('0.10.42', '0.10.40') === true);
+  ck('1a higher patch is newer', U.newer('0.10.43', '0.10.40') === true);
   ck('1b equal is not newer', U.newer('0.10.40', '0.10.40') === false);
   ck('1c lower is not newer', U.newer('0.10.39', '0.10.40') === false);
   ck('1d 0.10.9 vs 0.10.40 compares by number, not by text', U.newer('0.10.9', '0.10.40') === false && U.newer('0.11.0', '0.10.40') === true && U.newer('1.0.0', '0.99.99') === true);
-  ck('1e a bad version never counts as newer', !U.newer('x', '0.10.40') && !U.newer('0.10.42', 'x') && !U.newer('0.10.42.1', '0.10.40') && !U.newer('', '0.10.40'));
+  ck('1e a bad version never counts as newer', !U.newer('x', '0.10.40') && !U.newer('0.10.43', 'x') && !U.newer('0.10.43.1', '0.10.40') && !U.newer('', '0.10.40'));
   // the file
-  ck('2a good file is accepted', U.validate(GOOD).ok === true && U.validate(GOOD).latest === '0.10.42');
-  ck('2b not JSON, wrong schema, bad version, too big', !U.validate('<html>').ok && !U.validate('{"schema":2,"latest":"0.10.42","url":"https://smartsetu.in/app/"}').ok && !U.validate('{"schema":1,"latest":"new","url":"https://smartsetu.in/app/"}').ok && !U.validate(' '.repeat(3000) + GOOD).ok && !U.validate(null).ok);
+  ck('2a good file is accepted', U.validate(GOOD).ok === true && U.validate(GOOD).latest === '0.10.43');
+  ck('2b not JSON, wrong schema, bad version, too big', !U.validate('<html>').ok && !U.validate('{"schema":2,"latest":"0.10.43","url":"https://smartsetu.in/app/"}').ok && !U.validate('{"schema":1,"latest":"new","url":"https://smartsetu.in/app/"}').ok && !U.validate(' '.repeat(3000) + GOOD).ok && !U.validate(null).ok);
   ['http://smartsetu.in/app/', 'https://evil.example/app/', 'https://smartsetu.in.evil.example/app/', 'https://user@smartsetu.in/app/', 'https://smartsetu.in:8443/app/', 'javascript:alert(1)', 'https://smartsetu.in/a b'].forEach(function (u, i) {
-    ck('2c page address ' + i + ' is refused: ' + u, !U.validate(JSON.stringify({ schema: 1, latest: '0.10.42', url: u })).ok, u);
+    ck('2c page address ' + i + ' is refused: ' + u, !U.validate(JSON.stringify({ schema: 1, latest: '0.10.43', url: u })).ok, u);
   });
-  ck('2d the www host of the site is allowed', U.validate(JSON.stringify({ schema: 1, latest: '0.10.42', url: 'https://www.smartsetu.in/app/' })).ok === true);
+  ck('2d the www host of the site is allowed', U.validate(JSON.stringify({ schema: 1, latest: '0.10.43', url: 'https://www.smartsetu.in/app/' })).ok === true);
   // the check
   var calls = [], r = await mk(GOOD, '0.10.40', null, null, calls).check();
-  ck('3a newer version listed = show, right address, 4 s wait', r.show === true && r.latest === '0.10.42' && r.url === 'https://smartsetu.in/app/' && calls[0][0] === 'https://smartsetu.in/app-config/app.json' && calls[0][1] === 4000, [r, calls]);
-  r = await mk(GOOD, '0.10.42').check(); ck('3b same version = no dialog', r.show === false, r);
-  r = await mk(GOOD, '0.10.42').check(); ck('3c app newer than the file = no dialog', r.show === false, r);
+  ck('3a newer version listed = show, right address, 4 s wait', r.show === true && r.latest === '0.10.43' && r.url === 'https://smartsetu.in/app/' && calls[0][0] === 'https://smartsetu.in/app-config/app.json' && calls[0][1] === 4000, [r, calls]);
+  r = await mk(GOOD, '0.10.43').check(); ck('3b same version = no dialog', r.show === false, r);
+  r = await mk(GOOD, '0.10.43').check(); ck('3c app newer than the file = no dialog', r.show === false, r);
   r = await mk(new Error('offline'), '0.10.40').check(); ck('3d no network = no dialog, no rejection', r.show === false, r);
   r = await mk('garbage', '0.10.40').check(); ck('3e a bad file = no dialog', r.show === false, r);
   r = await U.make({ version: '0.10.40', getText: function () { throw new Error('sync'); } }).check(); ck('3f getText that throws = no dialog', r.show === false, r);
@@ -34,14 +34,14 @@ function mk(text, ver, st, clock, calls) { return U.make({ version: ver || '0.10
   // Later = 24 hours for the same version, a still newer version shows at once, request gap 30 minutes
   var st = store(), clock = { t: 5000000 }, n = mk(GOOD, '0.10.40', st, clock, calls = []);
   r = await n.check(); ck('4a first check shows', r.show === true);
-  n.snooze('0.10.42'); clock.t += U.GAP_MS + 1; r = await n.check(); ck('4b after Later the same version is hidden', r.show === false, r);
+  n.snooze('0.10.43'); clock.t += U.GAP_MS + 1; r = await n.check(); ck('4b after Later the same version is hidden', r.show === false, r);
   clock.t += U.LATER_MS; r = await n.check(); ck('4c after 24 hours it shows again', r.show === true, r);
-  var n2 = mk(JSON.stringify({ schema: 1, latest: '0.10.42', url: 'https://smartsetu.in/app/' }), '0.10.40', st, clock);
-  r = await n2.check(); ck('4d Later for 0.10.42 does not hide 0.10.42', r.show === true && r.latest === '0.10.42', r);
+  var n2 = mk(JSON.stringify({ schema: 1, latest: '0.10.43', url: 'https://smartsetu.in/app/' }), '0.10.40', st, clock);
+  r = await n2.check(); ck('4d Later for 0.10.43 does not hide 0.10.43', r.show === true && r.latest === '0.10.43', r);
   var c3 = { t: 9000000 }, calls3 = [], n3 = mk(GOOD, '0.10.40', store(), c3, calls3); await n3.check(); await n3.check(); c3.t += 60000; await n3.check();
   ck('4e at most one request per 30 minutes', calls3.length === 1, calls3.length); c3.t += U.GAP_MS; await n3.check(); ck('4f a request again after 30 minutes', calls3.length === 2, calls3.length);
   var bad = { getItem: function () { throw new Error('x'); }, setItem: function () { throw new Error('x'); } };
-  r = await mk(GOOD, '0.10.40', bad).check(); ck('4g a broken storage never stops the dialog', r.show === true, r); mk(GOOD, '0.10.40', bad).snooze('0.10.42'); ck('4h snooze with a broken storage does not throw', true);
+  r = await mk(GOOD, '0.10.40', bad).check(); ck('4g a broken storage never stops the dialog', r.show === true, r); mk(GOOD, '0.10.40', bad).snooze('0.10.43'); ck('4h snooze with a broken storage does not throw', true);
   ck('4i no storage at all is fine', (await mk(GOOD, '0.10.40', { getItem: function () { return null; }, setItem: function () { } }).check()).show === true);
   // wiring in the app
   var app = fs.readFileSync(path.join(__dirname, 'src', 'app.js'), 'utf8'), idx = fs.readFileSync(path.join(__dirname, 'www', 'index.html'), 'utf8'), mod = fs.readFileSync(path.join(__dirname, 'www', 'updatenotice.js'), 'utf8');
@@ -54,6 +54,6 @@ function mk(text, ver, st, clock, calls) { return U.make({ version: ver || '0.10
   ck('5g the module has no fetch(, no eval(, no innerHTML, no Function(', !/fetch\(|eval\(|innerHTML|Function\(/.test(mod));
   ck('5h the whole wiring sits in try/catch so a problem never stops the app', /an update notice problem never stops the app/.test(app));
   // the file the site serves (copy of the real file is checked by the owner script; here the shape of the sample)
-  ck('6a app version is 0.10.42 in app.js and package.json', /VERSION = '0\.10\.42'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.42');
+  ck('6a app version is 0.10.43 in app.js and package.json', /VERSION = '0\.10\.43'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.43');
   console.log('test_s23_27: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();
