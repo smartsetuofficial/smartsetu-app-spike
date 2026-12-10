@@ -41,7 +41,7 @@ ck('10 app.js asks storemap.order with the fetch list and the two special stores
 ck('11 deferred stores are switched off in pass 1 only', /ord\.defer\.forEach\(function \(l\) \{ pass1\[l\] = false; \}\)/.test(app), 0);
 var iHi = app.indexOf('var hiDone'), iDef = app.indexOf('if (ord.defer.length)'), iLo = app.indexOf('await hiDone');
 ck('12 order in startRun (S23-13): Myntra and Croma start first on their own slot (hi before lo inside), the deferred pass runs beside them, then we wait for them', iHi > 0 && iDef > iHi && iLo > iDef && /ord\.hi\.concat\(ord\.lo\)/.test(app), [iHi, iDef, iLo]);
-ck('13 deferred pass: same tab kind as pass 1 (mkTabs without user agent), time gate respected, never dropped', /var tabs3 = mkTabs\(\);/.test(app) && /runStores\(tabs3, opts\(W\.enabledOnly\(R\.STORES, ord\.defer\)\)\)/.test(app) && /if \(late\(\)\) \{ ord\.defer\.forEach/.test(app) && /var SKIP_BY_WORDS = false;/.test(app), 0);
+ck('13 deferred pass: same tab kind as pass 1 (mkTabs without user agent), time gate respected, never dropped', /var tabs3 = mkTabs\(\);/.test(app) && /runStores\(tabs3, opts\(W\.enabledOnly\(R\.STORES, ord\.defer\)\)\)/.test(app) && /if \(late\(\)\) \{ ord\.defer\.forEach/.test(app) && /M\.choose\(q, R\.STORES, PK/.test(app) && !/SKIP_BY_WORDS/.test(app), 0); // R2 (D-217): the old SKIP_BY_WORDS switch is gone; the picker or Auto decides, skipped stores go to Also check
 ck('14 the deferred pass is read like any store (not a retry): retried flag cleared', /rr0\.retried = false/.test(app), 0);
 console.log('test_s23_10e: ' + pass + ' pass, ' + fail + ' fail');
 process.exit(fail ? 1 : 0);

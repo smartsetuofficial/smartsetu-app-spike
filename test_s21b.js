@@ -21,6 +21,6 @@ ck('6 line text: 0 / 1 / many', U.relevanceLine(0).text === 'No matching product
 ck('7 no engine result -> null (the plain line stays)', U.relevantByStore(null) === null && U.relevantByStore({}) === null, 0);
 var app = fs.readFileSync(path.join(__dirname, 'src', 'app.js'), 'utf8');
 ck('8 buildNow calls paintRelevance after the engine ran, and paintRelevance only touches state ok stores', /paintRelevance\(res, runs\);\s*\n\s*return \{ view: v/.test(app) && /run\.state !== 'ok'/.test(app), 0);
-ck('9 plan() no longer skips stores from the word list (SKIP_BY_WORDS false, skip only behind it)', /var SKIP_BY_WORDS = false;/.test(app) && /if \(SKIP_BY_WORDS && on && pick\.skip\[s\.key\]\)/.test(app), 0);
+ck('9 plan() (R2, D-217): stores come from the picker choice or Auto words (M.choose), never from the old SKIP_BY_WORDS switch; a skipped store goes to Also check', /M\.choose\(q, R\.STORES, PK \? PK\.get\(\) : null\)/.test(app) && /if \(on && pick\.skip\[s\.key\]\)/.test(app) && !/SKIP_BY_WORDS/.test(app), 0);
 console.log('test_s21b: ' + pass + ' pass, ' + fail + ' fail');
 process.exit(fail ? 1 : 0);

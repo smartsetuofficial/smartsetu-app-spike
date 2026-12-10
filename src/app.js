@@ -1,7 +1,7 @@
 /* smartsetu app v0.5 (S15). Glue only: plugin calls + the Compare screen. The logic is in runner_core.js, view.js, bundle.js (same files as the Chrome extension),
  * webtabs.js, storemap.js, nativefetch.js and uihelp.js (tested in Node). Compare runs ONLY from a button the owner taps (D-010). Draws with textContent only.
  * Speed (D-096): stores the Chrome extension could read without a page (fetchread.js) are read by the phone's network layer, all at once; the rest in hidden pages, one at a time.
- * Only stores that can sell the product are opened (storemap.js); the screen offers the others. Results are drawn as soon as the first store is read. */
+ * Stores are opened by the member's picker choice or, in Auto, only those that can sell the product (storemap.js, pickerui.js); the screen offers the others. Results are drawn as soon as the first store is read. */
 import { InAppBrowser, InvisibilityMode } from '@capgo/capacitor-inappbrowser';
 import { CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app'; /* C6h (D-182): the real Android resume event; visibilitychange and focus did not fire in this WebView (owner phone test of 0.10.38) */
@@ -10,6 +10,8 @@ var W = require('./webtabs.js');
 var C = require('./spike_core.js');
 var U = require('./uihelp.js');
 var M = require('./storemap.js');
+var PUI = require('./pickerui.js');
+var PK = null; // R2 (D-217): the store picker under the search box (set in init; null = Auto)
 var NF = require('./nativefetch.js');
 var Dev = require('./devtest.js');
 var Car = require('./carousel.js'); // S22g: Why SmartSetu cards slide one by one
@@ -19,7 +21,7 @@ var INSTALLER = require('./installer.js'); // D-215: the app installs its own up
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.43';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.44';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -226,14 +228,14 @@ function storeOf(label) { return R.STORES.filter(function (s) { return s.label =
 function runStores(tabs, o) { return R.runAll(tabs, o); }
 
 // Which stores to open. only = labels of an "also check the other stores" tap. Croma is paused and never opened here.
-// S21b (D-110): which stores to open is NOT decided from a word list any more (the table in storemap.js is a guess, V-271, and cannot cover thousands of searches). Every store is read; the store line then says how many listings match (paintRelevance). Set true to bring the old skip back.
-var SKIP_BY_WORDS = false;
+// R2 (D-217, replaces D-110): which stores to open. The member's picker choice wins (chips or All stores); with Auto the stores are picked from the words of the search
+// (storemap.choose): a search the word table does not understand opens every store. The table is a guess (V-271), so a skipped store is never lost: "Also check N other stores" opens it for the same search at no cost.
 function plan(q, only) {
   try { SRX.maybeRefresh(); } catch (_) { /* optional */ }
-  var kill = Object.assign({}, W.enabledMap(), SRX.enabledMap()), pick = M.pick(q, R.STORES), enabled = {}, why = {}, skipped = [];
+  var kill = Object.assign({}, W.enabledMap(), SRX.enabledMap()), pick = M.choose(q, R.STORES, PK ? PK.get() : null), enabled = {}, why = {}, skipped = [];
   R.STORES.forEach(function (s) {
     var on = kill[s.label] !== false;
-    if (SKIP_BY_WORDS && on && pick.skip[s.key]) { why[s.label] = pick.skip[s.key]; skipped.push(s.label); on = false; }
+    if (on && pick.skip[s.key]) { why[s.label] = pick.skip[s.key]; skipped.push(s.label); on = false; }
     if (only) on = kill[s.label] !== false && only.indexOf(s.label) >= 0;
     enabled[s.label] = on;
   });
@@ -481,6 +483,7 @@ document.addEventListener('DOMContentLoaded', function () {
     try { Promise.resolve(CapApp.addListener('resume', updShow)).then(function () {}, function () {}); } catch (_) { /* a browser build has no native App plugin */ }
   } catch (_) { /* an update notice problem never stops the app */ }
   try { Car.make(document.querySelector('.perks'), document, window); } catch (_) { /* the slider is only decoration */ }
+  try { PK = PUI.attach({ doc: document, box: $('pkrow'), hint: $('pkhint'), SM: M, stores: R.STORES }); } catch (_) { PK = null; } // R2 (D-217): a picker problem never stops the search (Auto)
   $('form').addEventListener('submit', onSubmit);
   var qi = $('q'), qc = $('qclear');
   function syncClear() { qc.hidden = !qi.value; }

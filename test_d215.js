@@ -1,5 +1,5 @@
 /* D-215 offline test (the app installs its own update). Run: node test_d215.js (from code/app-spike).
- * Checks the JS flow with a fake native plugin, the Java source (static), both workflows, app.js wiring and version 0.10.43.
+ * Checks the JS flow with a fake native plugin, the Java source (static), both workflows, app.js wiring and version 0.10.44.
  * The Java itself is compiled only on GitHub; this test cannot prove it compiles or installs on a phone. */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -64,7 +64,7 @@ ck('java: no reflection, no dex loading, nothing run from data', !/Class\.forNam
 
 // ---- app wiring and version ----
 var app = rd('src/app.js'), idx = rd('www/index.html'), pkg = JSON.parse(rd('package.json')), lock = JSON.parse(rd('package-lock.json'));
-ck('version 0.10.43 in app, package, lock (both places)', /VERSION = '0\.10\.43'/.test(app) && pkg.version === '0.10.43' && lock.version === '0.10.43' && lock.packages[''].version === '0.10.43');
+ck('version 0.10.44 in app, package, lock (both places)', /VERSION = '0\.10\.44'/.test(app) && pkg.version === '0.10.44' && lock.version === '0.10.44' && lock.packages[''].version === '0.10.44');
 ck('app: registerPlugin imported and installer module required', /import \{ CapacitorHttp, registerPlugin \} from '@capacitor\/core'/.test(app) && /require\('\.\/installer\.js'\)/.test(app));
 ck('app: Update click goes through the installer, page fallback uses the data page address', /INS\.run\(\)/.test(app) && /InAppBrowser\.open\(\{ url: updInfo\.url \}\)/.test(app));
 ck('app: no APK address in app code (it lives only in the native file)', !/SmartSetu\.apk/.test(app) && !/releases\/latest/.test(app));
