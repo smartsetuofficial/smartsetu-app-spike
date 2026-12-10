@@ -52,6 +52,7 @@ jobs:
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(InstallerPlugin.class);
                   super.onCreate(savedInstanceState);
                   keepTextAt100();
               }
@@ -76,6 +77,24 @@ jobs:
           grep -q 'setTextZoom(100)' "$F"
           grep -q "^$PKG\$" "$F"
           echo "--- MainActivity.java after ---"; cat "$F"
+      - name: Add the in-app update installer (D-215)
+        run: |
+          F=$(find android/app/src/main/java -name MainActivity.java | head -1)
+          if [ -z "$F" ]; then echo "MainActivity.java not found"; exit 1; fi
+          grep -q 'registerPlugin(InstallerPlugin.class);' "$F"
+          D=$(dirname "$F")
+          PKG=$(grep -m1 '^package ' "$F")
+          if [ -z "$PKG" ]; then echo "no package line, stop"; exit 1; fi
+          test -f android-src/InstallerPlugin.java
+          sed "s|^package PKGPLACEHOLDER;|$PKG|" android-src/InstallerPlugin.java > "$D/InstallerPlugin.java"
+          grep -q "^$PKG\$" "$D/InstallerPlugin.java"
+          if grep -q PKGPLACEHOLDER "$D/InstallerPlugin.java"; then echo "package line not replaced, stop"; exit 1; fi
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' "$M"
+          sed -i 's|^\( *\)<uses-permission android:name="android.permission.INTERNET" />|&\n\1<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\1<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />|' "$M"
+          grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' "$M"
+          grep -q 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION' "$M"
+          echo "--- AndroidManifest.xml permissions ---"; grep 'uses-permission' "$M"
       - name: Apply SmartSetu icon and splash
         run: |
           test -d resources/android/res

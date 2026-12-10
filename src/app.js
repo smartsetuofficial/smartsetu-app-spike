@@ -3,7 +3,7 @@
  * Speed (D-096): stores the Chrome extension could read without a page (fetchread.js) are read by the phone's network layer, all at once; the rest in hidden pages, one at a time.
  * Only stores that can sell the product are opened (storemap.js); the screen offers the others. Results are drawn as soon as the first store is read. */
 import { InAppBrowser, InvisibilityMode } from '@capgo/capacitor-inappbrowser';
-import { CapacitorHttp } from '@capacitor/core';
+import { CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app'; /* C6h (D-182): the real Android resume event; visibilitychange and focus did not fire in this WebView (owner phone test of 0.10.38) */
 import { Device } from '@capacitor/device'; // C6d (D-176): Device.getId() = the Android ID (per app-signing key, user and device; it does not change on reinstall)
 var W = require('./webtabs.js');
@@ -15,10 +15,11 @@ var Dev = require('./devtest.js');
 var Car = require('./carousel.js'); // S22g: Why SmartSetu cards slide one by one
 var CRE = require('./credits.js'); // C4b-1 (D-167): credits (1 Compare = 1 credit), logic tested in Node with a fake Worker
 var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel and the one-time Turnstile check
+var INSTALLER = require('./installer.js'); // D-215: the app installs its own update (logic tested in Node; the native part is android-src/InstallerPlugin.java)
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.41';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.42';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -462,9 +463,19 @@ document.addEventListener('DOMContentLoaded', function () {
     var updInfo = null, updM = $('updnote'), updShow = function () {
       if (busy || !updM || !updM.hidden) return;
       var o1 = $('nocred'), o2 = $('tsmodal'); if ((o1 && !o1.hidden) || (o2 && !o2.hidden)) return;
-      SUN.check().then(function (r) { if (!r || !r.show || busy || !updM.hidden) return; updInfo = r; updM.hidden = false; try { $('updgo').focus(); } catch (_) { /* focus is optional */ } }, function () {});
+      SUN.check().then(function (r) { if (!r || !r.show || busy || !updM.hidden) return; updInfo = r; if ($('updtext')) $('updtext').textContent = updTx0; updM.hidden = false; try { $('updgo').focus(); } catch (_) { /* focus is optional */ } }, function () {});
     };
-    $('updgo').addEventListener('click', function () { updM.hidden = true; if (updInfo) { SUN.snooze(updInfo.latest); try { InAppBrowser.open({ url: updInfo.url }); } catch (_) { /* the page address is also on the Home site */ } } });
+    var updGo = $('updgo'), updTx = $('updtext'), updTx0 = updTx ? updTx.textContent : '', updBusy = function (b) { updGo.disabled = b; updGo.textContent = b ? 'Downloading...' : 'Update'; };
+    var INS = INSTALLER.make({ plugin: (function () { try { return registerPlugin('SmartSetuInstaller'); } catch (_) { return null; } })(), openPage: function () { if (updInfo) InAppBrowser.open({ url: updInfo.url }); } }); // D-215: any problem = the download page opens, as before
+    updGo.addEventListener('click', function () {
+      if (!updInfo) { updM.hidden = true; return; }
+      updBusy(true);
+      INS.run().then(function (r) {
+        if (r === 'settings') { updBusy(false); if (updTx) updTx.textContent = 'Allow installs from SmartSetu, then tap Update again.'; return; }
+        if (r === 'busy') return;
+        SUN.snooze(updInfo.latest); updM.hidden = true; updBusy(false);
+      });
+    });
     $('updlater').addEventListener('click', function () { updM.hidden = true; if (updInfo) SUN.snooze(updInfo.latest); });
     setTimeout(updShow, 4000);
     try { Promise.resolve(CapApp.addListener('resume', updShow)).then(function () {}, function () {}); } catch (_) { /* a browser build has no native App plugin */ }

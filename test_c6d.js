@@ -10,7 +10,7 @@ var app = rd('src/app.js'), html = rd('www/index.html'), css = rd('www/app.css')
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), mig = rd('../credits-worker/migrate_c6d.sql');
 
 // ---- source checks ----
-ck('C1 version 0.10.41 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.41'/.test(app) && pkg.version === '0.10.41' && lock.version === '0.10.41' && lock.packages[''].version === '0.10.41');
+ck('C1 version 0.10.42 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.42'/.test(app) && pkg.version === '0.10.42' && lock.version === '0.10.42' && lock.packages[''].version === '0.10.42');
 ck('C2 the Device plugin is a pinned dependency and in the lock', pkg.dependencies['@capacitor/device'] === '8.0.3' && lock.packages['node_modules/@capacitor/device'].version === '8.0.3' && lock.packages[''].dependencies['@capacitor/device'] === '8.0.3');
 ck('C3 app.js reads the id with Device.getId and hands it to the credits glue', /import \{ Device \} from '@capacitor\/device'/.test(app) && /Device\.getId\(\)/.test(app) && /aid: function \(\)/.test(app));
 ck('C4 app.js opens the dialog when no credit is left', /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit\(?/.test(app) || /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit/.test(app));
@@ -67,7 +67,7 @@ async function main() {
   // a "phone" = new storage. The same Android ID on a new storage = a reinstall.
   function phone(w, aid, over) {
     var mem = {}, st = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; } };
-    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.41', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
+    var o = Object.assign({ url: URL0, post: w.post, storage: st, version: '0.10.42', rand: function (n) { return crypto.randomBytes(n).toString('hex'); }, sha256: async function (s) { return crypto.createHash('sha256').update(s).digest('hex'); } }, aid === null ? {} : { aid: async function () { return aid; } }, over || {});
     return { cr: CRE.make(o), mem: mem };
   }
   var tok = async function () { return 'tok'; };
@@ -129,20 +129,20 @@ async function main() {
     ck('I2 an empty id is the same: no trial', gb.ok === false && gb.code === 'no_device_id' && accts(w5).length === 0, gb);
   }
   { var w6 = world(); var ahx = crypto.createHash('sha256').update('ss-aid-1:' + AID2).digest('hex');
-    var tr = await w6.post(URL0 + '/trial', { key: 'TR-' + 'B'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: ahx });
+    var tr = await w6.post(URL0 + '/trial', { key: 'TR-' + 'B'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: ahx });
     ck('J1 direct call with a valid id hash: trial created, not transferred', tr.status === 200 && tr.data.created === true && tr.data.transferred === false && tr.data.balance === 20, tr);
-    var tr2 = await w6.post(URL0 + '/trial', { key: 'TR-' + 'C'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: ahx });
+    var tr2 = await w6.post(URL0 + '/trial', { key: 'TR-' + 'C'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: ahx });
     ck('J2 same id, new key: transferred, 20 (nothing spent)', tr2.status === 200 && tr2.data.transferred === true && tr2.data.balance === 20, tr2);
-    var tr3 = await w6.post(URL0 + '/trial', { key: 'TR-' + 'D'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: 'NOTHEX' });
+    var tr3 = await w6.post(URL0 + '/trial', { key: 'TR-' + 'D'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: 'NOTHEX' });
     ck('J3 a malformed id counts as no id: update_required', tr3.status === 503 && tr3.data.reason === 'update_required', tr3);
     w6.db.raw.prepare('INSERT INTO phones(aid_hash, trial_hash, first_seen) VALUES(?, ?, ?)').run('9'.repeat(64), 'f'.repeat(64), 0);
     var ah9 = null; // a half-finished first request of a phone (row, no account) blocks a parallel second one for 30 s only
     var w7 = world(); var ahy = crypto.createHash('sha256').update('ss-aid-1:y').digest('hex');
-    var keyH = await (async function () { var ac = await w7.post(URL0 + '/trial', { key: 'TR-' + 'E'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: ahy }); return ac; })();
+    var keyH = await (async function () { var ac = await w7.post(URL0 + '/trial', { key: 'TR-' + 'E'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: ahy }); return ac; })();
     w7.db.raw.prepare("DELETE FROM accounts").run(); w7.db.raw.prepare("UPDATE phones SET first_seen = ?").run(w7.now());
-    var bz = await w7.post(URL0 + '/trial', { key: 'TR-' + 'F'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: ahy });
+    var bz = await w7.post(URL0 + '/trial', { key: 'TR-' + 'F'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: ahy });
     ck('J4 a phone row whose account is not there yet (first request still running) = busy', bz.status === 503 && bz.data.reason === 'busy', bz);
-    w7.tick(31000); bz = await w7.post(URL0 + '/trial', { key: 'TR-' + 'F'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.41', aid: ahy });
+    w7.tick(31000); bz = await w7.post(URL0 + '/trial', { key: 'TR-' + 'F'.repeat(32), dev: 'd'.repeat(32), token: 't', v: '0.10.42', aid: ahy });
     ck('J5 after 30 s the stale row no longer blocks (a failed first try is not a ban)', bz.status === 200 && bz.data.created === true && bz.data.balance === 20, bz);
   }
   { var dbm = makeDb('CREATE TABLE accounts(code_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT, balance INTEGER NOT NULL DEFAULT 0, max_devices INTEGER NOT NULL DEFAULT 2, rate_per_min INTEGER NOT NULL DEFAULT 6, disabled INTEGER NOT NULL DEFAULT 0, unlimited INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_used INTEGER NOT NULL DEFAULT 0, spent_total INTEGER NOT NULL DEFAULT 0, refund_day TEXT NOT NULL DEFAULT \'\', refund_n INTEGER NOT NULL DEFAULT 0);');
