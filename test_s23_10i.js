@@ -3,6 +3,7 @@
  * Offline, reads source files only, changes nothing. A new store that is missing in one place makes this test FAIL with the exact place.
  * NOT checked here: that the real store page works (needs a saved snapshot + parser test + Full Test Mode report). */
 'use strict';
+var REG_ST = require('../store_registry.js').STORES, REG_N = REG_ST.length; // G1 (D-222): store counts and lists come from the registry, not from numbers typed here
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');            // code/
 var APP = __dirname, EXT = path.join(ROOT, 'extension'), PARSER = path.join(ROOT, 'parser-core');
@@ -112,7 +113,7 @@ if (require.main === module) {
   }
   // A. the real files
   ck('1 real files: no gaps', real.length === 0, real);
-  ck('2 nine stores in parser.js', keys.length === 9 && keys.join() === 'amazon,ajio,tatacliq,croma,flipkart,myntra,nykaa,meesho,reliancedigital', keys);
+  ck('2 nine stores in parser.js', keys.length === REG_N && keys.slice().sort().join() === REG_ST.map(function (s) { return s.key; }).sort().join(), keys);
   ck('3 runner_core has the same nine keys', R.runner.map(function (s) { return s.key; }).sort().join() === keys.slice().sort().join(), 0);
   ck('4 view NAMES, storemap SELLS, stock_core cover the same nine keys', [Object.keys(R.names), Object.keys(R.sells), R.tested.concat(R.partial)].every(function (l) { return l.slice().sort().join() === keys.slice().sort().join(); }), 0);
   ck('5 fetchread STORES_OK is a subset', R.fetchOk.length > 0 && R.fetchOk.every(function (k) { return keys.indexOf(k) >= 0; }), R.fetchOk);
@@ -146,7 +147,7 @@ if (require.main === module) {
   b = cp(R); b.canon.croma = { name: 'Croma', hosts: ['croma.com'] }; ck('34 parser record without linkRe: reported', has(check(b), 'needs linkRe'), check(b));
   if (R.status) { b = cp(R); delete b.status.myntra; ck('35 STORE_STATUS missing a store: reported', has(check(b), 'STORE_STATUS'), check(b)); }
   // D. the checker did not change the real data
-  ck('36 the real data is unchanged by the cases above', check(R).length === 0 && R.runner.length === 9 && Object.keys(R.canon).length === 9, 0);
+  ck('36 the real data is unchanged by the cases above', check(R).length === 0 && R.runner.length === REG_N && Object.keys(R.canon).length === REG_N, 0);
   console.log('test_s23_10i: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 }

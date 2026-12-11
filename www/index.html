@@ -9,6 +9,13 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="sp-glow"></div>
+  <div class="sp-stage"><div class="sp-card"><span class="sp-back"></span><svg class="sp-mark" viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><defs><linearGradient id="sg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C8DFF"/><stop offset=".55" stop-color="#1D56E8"/><stop offset="1" stop-color="#0B2F9E"/></linearGradient><linearGradient id="sg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC93C"/><stop offset="1" stop-color="#F97316"/></linearGradient></defs><rect x="2" y="2" width="92" height="92" rx="24" fill="url(#sg1)"/><rect x="3.5" y="3.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="1.5"/><path d="M66 27C36 27 26 40 48 49C70 58 60 71 30 70" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/><circle cx="68" cy="27" r="10" fill="url(#sg2)"/><circle cx="28" cy="70" r="10" fill="#FFFFFF"/></svg><span class="sp-shine"></span></div><span class="sp-ground"></span></div>
+  <div class="sp-name">Smart<span class="sp-y">Setu</span></div>
+  <div class="sp-motto">Compare &#8226; Save &#8226; Shop Smart</div>
+  <div class="sp-tag"><svg viewBox="0 0 24 24" width="15" height="15" focusable="false"><path d="M13 2L5 13.5h5.5L9.5 22 19 9.8h-5.6L13 2z" fill="#FFB020"/></svg>Ek Click, Best Deal</div>
+</div>
 <div class="herobox">
 <header class="top"><div class="wrap">
   <button id="logo" class="logo" type="button" aria-label="SmartSetu">
@@ -32,6 +39,7 @@
     <button id="go" class="btn" type="submit"><span id="golabel">Compare</span><svg class="bchev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </form>
   <div id="pkrow" class="pkrow" role="group" aria-label="Which stores to check"></div>
+  <div id="pklist" class="pkbox" role="group" aria-label="Stores of the chosen categories" hidden></div>
   <p id="pkhint" class="pkhint"></p>
   <button id="credbtn" class="credchip" type="button" aria-expanded="false" aria-controls="credpanel" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M13 2L5 13.5h5.5L9.5 22 19 9.8h-5.6L13 2z" fill="currentColor"/></svg><span id="credtxt" class="cc-t">Free searches</span><span id="credact" class="cc-a">Get credits</span></button>
   <section id="credpanel" class="credpanel" hidden aria-label="Get credits">

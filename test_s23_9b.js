@@ -2,6 +2,7 @@
 'use strict';
 var fs = require('fs'), path = require('path');
 var R = require('./www/runner_core.js'), FR = require('./www/fetchread.js');
+var NEW_STORES = R.STORES.splice(9); // B1 (D-220): the checks below were written for the original 9 stores; Purplle and Snapdeal are covered in test_b1.js
 var pass = 0, fail = 0;
 function ck(n, c, x) { if (c) pass++; else { fail++; console.log('FAIL ' + n + (x ? ' ' + JSON.stringify(x) : '')); } }
 function mockApi() {

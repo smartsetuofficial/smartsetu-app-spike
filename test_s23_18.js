@@ -166,7 +166,7 @@ function rec(v, stores, words) { return JSON.stringify({ schema: 1, version: v, 
   if (fs.existsSync(sf)) {
     var sm = fresh(), sj = JSON.parse(fs.readFileSync(sf, 'utf8')), sv = SR.validate(sj, sm.built);
     ck('8d shipped record valid, nothing ignored, schema 1', sv.ok && sv.errors.length === 0 && sj.schema === 1 && sj.version >= 1, sv.errors);
-    ck('8e shipped record still says what the app does (version 1 changes nothing)', sj.version > 1 || JSON.stringify(sj.stores) === JSON.stringify(sm.builtinRecord().stores));
+    ck('8e shipped record still says what the app does (version 1 changes nothing)', sj.version > 1 || Object.keys(sj.stores).every(function (k) { return JSON.stringify(sj.stores[k]) === JSON.stringify(sm.builtinRecord().stores[k]); }) /* B1 (D-220): stores added later (Purplle, Snapdeal) are not in the shipped record, the app uses its built-in values for them */);
     var hd = fs.readFileSync(hf, 'utf8');
     ck('8f site headers: /app-config/ has Allow-Origin * and a short cache', /\/app-config\/\*\n\s+Access-Control-Allow-Origin: \*\n\s+Cache-Control: public, max-age=300/.test(hd) && /X-Robots-Tag: noindex/.test(hd));
   } else console.log('note: smartsetu-site not next to this folder, shipped-file checks 8d to 8f skipped');

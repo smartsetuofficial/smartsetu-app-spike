@@ -21,7 +21,7 @@ var INSTALLER = require('./installer.js'); // D-215: the app installs its own up
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.44';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.45';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -33,6 +33,7 @@ var SRX = SmartSetuStoreRecord.make({ runner: R, fetchRead: SmartSetuFetchRead, 
 window.smartsetuRecordDiag = function () { return SRX.diagLine(); };
 try { SRX.start(); } catch (_) { /* the built-in values stay */ }
 var SUN = SmartSetuUpdateNotice.make({ version: VERSION, storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(), getText: function (u, ms) { return Promise.resolve(CapacitorHttp.get({ url: u, headers: { Accept: 'application/json' }, responseType: 'text', connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('HTTP ' + (r && r.status)); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }); } }); // D-193: the update notice (data only, from smartsetu.in/app-config/app.json); any problem = no dialog
+var updLock = false; // R4 (D-227): true while the Update required screen is up; a search does nothing then
 var lastStores = null; // S23-6c: state, stage and seconds of every store of the last normal Compare (for the owner-only report)
 var STORE_MS = 20000, GATE_MS = 50000, MAX_TABS = 2; // S23-6c time cap, S23-13 (D-158) values (NOT measured on the phone): a store gets 20 s, no new store tab and no extra try after 50 s (30 s skipped Myntra, Ajio, Meesho, Croma in the 2nd Full Test); at most MAX_TABS hidden pages open at once (V-599: the plugin supports several)
 function storesDiag() { try { return lastStores ? ' | STORES ' + JSON.stringify(lastStores) : ' | STORES none yet'; } catch (e) { return ''; } }
@@ -252,6 +253,7 @@ function cancelRun() {
   if (offerWt) { try { offerWt.dispose(); } catch (_) { /* closed already */ } offerWt = null; }
 }
 async function startRun(q, only) {
+  if (updLock) return; // R4 (D-227): an app older than the minimum version compares nothing until it is updated
   if (busy && !only && q === live.userQ) q = live.q; // S23-2c: the same words again while the AI-cleaned search runs = the same search
   if (busy) { if (only || q === live.q) { if (!only) say('Already comparing this search...'); return; } cancelRun(); } else if (offerWt) cancelRun();
   var gen = ++runGen;
@@ -458,14 +460,18 @@ function onSubmit(ev) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+  try { var sp = $('splash'); if (sp) { var spGone = function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }; sp.addEventListener('animationend', function (e) { if (e.animationName === 'spOut') spGone(); }); sp.addEventListener('click', function () { sp.className += ' sp-skip'; }); setTimeout(spGone, 4500); } } catch (_) { /* the opening screen is only decoration; the CSS hides it anyway */ } // R3 (D-219)
   initCards();
   try { CUIx = CUI.attach({ doc: document, win: window, cr: CR, sitekey: TS_SITEKEY }); CR.refreshBalance().then(function () {}, function () {}); } catch (_) { CUIx = null; } // C4b-1: without the screen part a Compare asks for the quick check never, so it stays closed (no free search)
   try { var lastRef = 0, refAgain = function () { var t = Date.now(); if (t - lastRef < 3000 || busy) return; lastRef = t; CR.refreshBalance().then(function () {}, function () {}); }; document.addEventListener('visibilitychange', function () { if (!document.hidden) refAgain(); }); window.addEventListener('focus', refAgain); var onApp = function (n, f) { try { Promise.resolve(CapApp.addListener(n, f)).then(function () {}, function () {}); } catch (_) { /* a browser build has no native App plugin; the web events above stay */ } }; onApp('resume', refAgain); onApp('appStateChange', function (s) { if (s && s.isActive) refAgain(); }); /* C6h (D-182) */ } catch (_) { /* a display problem never stops a search */ } // C6g (D-181): coming back to the app shows the balance the server holds now (admin Set or Add shows without pressing Compare)
   try { // D-193: one dialog when a newer app version is listed on smartsetu.in; never while a Compare runs or another dialog is open; Later = 24 hours
-    var updInfo = null, updM = $('updnote'), updShow = function () {
+    var updInfo = null, updForce = false, updTxF = 'This version of SmartSetu is no longer supported. Update to keep comparing prices.', updM = $('updnote'), updForceOn = function (r) {
+      updForce = true; updLock = true; updInfo = r; updM.className = 'tsmodal tsforce'; updM.hidden = false; // R4 (D-227): no Later, no way past it
+      try { $('updtitle').textContent = 'Update required'; $('updtext').textContent = updTxF; $('updlater').hidden = true; $('updgo').focus(); } catch (_) { /* the screen is already up */ }
+    }, updShow = function () {
       if (busy || !updM || !updM.hidden) return;
       var o1 = $('nocred'), o2 = $('tsmodal'); if ((o1 && !o1.hidden) || (o2 && !o2.hidden)) return;
-      SUN.check().then(function (r) { if (!r || !r.show || busy || !updM.hidden) return; updInfo = r; if ($('updtext')) $('updtext').textContent = updTx0; updM.hidden = false; try { $('updgo').focus(); } catch (_) { /* focus is optional */ } }, function () {});
+      SUN.check().then(function (r) { if (r && r.show && r.force) { updForceOn(r); return; } if (!r || !r.show || busy || !updM.hidden) return; updInfo = r; if ($('updtext')) $('updtext').textContent = updTx0; updM.hidden = false; try { $('updgo').focus(); } catch (_) { /* focus is optional */ } }, function () {});
     };
     var updGo = $('updgo'), updTx = $('updtext'), updTx0 = updTx ? updTx.textContent : '', updBusy = function (b) { updGo.disabled = b; updGo.textContent = b ? 'Downloading...' : 'Update'; };
     var INS = INSTALLER.make({ plugin: (function () { try { return registerPlugin('SmartSetuInstaller'); } catch (_) { return null; } })(), openPage: function () { if (updInfo) InAppBrowser.open({ url: updInfo.url }); } }); // D-215: any problem = the download page opens, as before
@@ -475,15 +481,18 @@ document.addEventListener('DOMContentLoaded', function () {
       INS.run().then(function (r) {
         if (r === 'settings') { updBusy(false); if (updTx) updTx.textContent = 'Allow installs from SmartSetu, then tap Update again.'; return; }
         if (r === 'busy') return;
+        if (updForce) { updBusy(false); return; } // R4: the screen stays until the new version is installed
         SUN.snooze(updInfo.latest); updM.hidden = true; updBusy(false);
       });
     });
-    $('updlater').addEventListener('click', function () { updM.hidden = true; if (updInfo) SUN.snooze(updInfo.latest); });
+    $('updlater').addEventListener('click', function () { if (updForce) return; updM.hidden = true; if (updInfo) SUN.snooze(updInfo.latest); });
     setTimeout(updShow, 4000);
+    var updGate = function () { if (updForce) return; try { var fz = SUN.forced(); if (fz && fz.show) { updForceOn(fz); return; } } catch (_) { /* optional */ } updShow(); }; // R4: a block found earlier shows at once, also when busy or offline
+    try { if (SUN.forced().show) updGate(); } catch (_) { /* optional */ }
     try { Promise.resolve(CapApp.addListener('resume', updShow)).then(function () {}, function () {}); } catch (_) { /* a browser build has no native App plugin */ }
   } catch (_) { /* an update notice problem never stops the app */ }
   try { Car.make(document.querySelector('.perks'), document, window); } catch (_) { /* the slider is only decoration */ }
-  try { PK = PUI.attach({ doc: document, box: $('pkrow'), hint: $('pkhint'), SM: M, stores: R.STORES }); } catch (_) { PK = null; } // R2 (D-217): a picker problem never stops the search (Auto)
+  try { PK = PUI.attach({ doc: document, box: $('pkrow'), hint: $('pkhint'), list: $('pklist'), SM: M, stores: R.STORES }); } catch (_) { PK = null; } // R2 (D-217): a picker problem never stops the search (Auto)
   $('form').addEventListener('submit', onSubmit);
   var qi = $('q'), qc = $('qclear');
   function syncClear() { qc.hidden = !qi.value; }

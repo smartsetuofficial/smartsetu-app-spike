@@ -3,6 +3,7 @@
 var fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 var W = require('./src/webtabs.js');
 var R = require('./www/runner_core.js');
+var NEW_STORES = R.STORES.splice(9); // B1 (D-220): the checks below were written for the original 9 stores; Purplle and Snapdeal are covered in test_b1.js
 require('./www/bundle.js');
 var pass = 0, fail = 0;
 function ok(c, m) { if (c) pass++; else { fail++; console.log('FAIL: ' + m); } }
@@ -257,7 +258,7 @@ function pageUndef() { return undefined; }
   W.mergeRuns(outM, { runs: [sH] });
   ok(outM.runs[0].state === 'ok' && outM.runs[0].slow === true && outM.snapshots.length === 2, 'H14 a slow run replaces the timed-out run and its snapshot is used');
   var appH = read('src/app.js');
-  ok(/VERSION = '0\.10\.44'/.test(appH) && /W\.timedOutLabels\(out\.runs\)/.test(appH) && /W\.slowRead\(tabs2, storeOf\(slowL\[sl\]\), q, smartsetuCollect, \{\}\)/.test(appH) && !/'3rd try'|'2nd try'/.test(appH) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 4, 'H15 app wiring: slow third try (no try label on the member screen, R13), one runAll inside runStores, 3 callers');
+  ok(/VERSION = '0\.10\.45'/.test(appH) && /W\.timedOutLabels\(out\.runs\)/.test(appH) && /W\.slowRead\(tabs2, storeOf\(slowL\[sl\]\), q, smartsetuCollect, \{\}\)/.test(appH) && !/'3rd try'|'2nd try'/.test(appH) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 4, 'H15 app wiring: slow third try (no try label on the member screen, R13), one runAll inside runStores, 3 callers');
 
   // B: the real runner_core with the shim: 9 stores, Myntra off, one webview at a time, all closed, Amazon read and compared
   if (fxSnap) {
@@ -388,7 +389,7 @@ function pageUndef() { return undefined; }
   if (fs.existsSync(ext)) ok(['pagesnap.js', 'bundle.js', 'runner_core.js', 'view.js', 'compare.css'].every(function (f) { return sha12(path.join(www, f)) === sha12(path.join(ext, f)); }), 'D1 www copies equal the extension files');
   var cfg = JSON.parse(read('capacitor.config.json')), pkg = JSON.parse(read('package.json')), appjs = read('src/app.js'), html = read('www/index.html'), yml = read('.github/workflows/apk.yml');
   ok(cfg.appId === 'in.smartsetu.app' && cfg.appName === 'SmartSetu' && cfg.webDir === 'www', 'D2 app id and name (D-080)');
-  ok(pkg.version === '0.10.44' && !/probe: true/.test(appjs) && !/showDiag|showReport|copyReport/.test(appjs), 'D3b app version 0.10.15, no diagnostic or report wired in app.js (the hidden store test lives in devtest.js, D-096)');
+  ok(pkg.version === '0.10.45' && !/probe: true/.test(appjs) && !/showDiag|showReport|copyReport/.test(appjs), 'D3b app version 0.10.15, no diagnostic or report wired in app.js (the hidden store test lives in devtest.js, D-096)');
   ok(/test_app\.js/.test(pkg.scripts.test) && /test_spike\.js/.test(pkg.scripts.test), 'D3 npm test runs both test files');
   ok(appjs.indexOf('innerHTML') < 0 && (appjs.match(/localStorage/g) || []).length === 3 && /OF\.loadCards\(store\)/.test(appjs) && appjs.indexOf('fetch(') < 0 && appjs.indexOf('eval(') < 0, 'D4 app.js: no innerHTML, storage only for the member own card list (D-117, S22b-2), the credits device key and code (C4b-1) and the update notice Later time (D-193), no network call, no eval');
   ok((appjs.match(/\.runAll\(/g) || []).length === 1 && (appjs.match(/runStores\(/g) || []).length === 4 && appjs.indexOf('await runStores(') > appjs.indexOf('async function startRun') && (appjs.match(/startRun\(/g) || []).length === 4 && /async function fullRun\(q, useAI\)[^]*?await startRun\(q, null\)/.test(appjs) && /fullRun: fullRun, testMode:/.test(appjs) && /if \(testing\) \{ say\('Full Test Mode is running/.test(appjs) && /addEventListener\('submit', onSubmit\)/.test(appjs) && /getElementById\('morebtn'\)|\$\('morebtn'\)\.addEventListener\('click'/.test(appjs), 'D5 stores start only inside startRun, reached only from the Compare submit, the also-check tap or the owner Full Test Mode tap (D-010, D-151)');
@@ -435,7 +436,7 @@ function pageUndef() { return undefined; }
   ok(html.indexOf('href="compare.css"') >= 0 && html.indexOf('href="app.css"') > html.indexOf('href="compare.css"') && html.indexOf('name="theme-color"') > 0 && /id="pbar"[^>]*role="progressbar"/.test(html) && html.indexOf('id="pcount"') > 0 && html.indexOf('id="pfill"') > 0, 'U11 index.html loads app.css after compare.css, has the progress bar and theme colour');
   ok(!/https?:\/\/(?!www\.w3\.org)/.test(css) && !/https?:\/\/(?!www\.w3\.org)/.test(html) && !/@import/.test(css) && !/url\((?!fonts\/Inter-(Regular|Medium|Bold)\.woff2\)|fonts\/Inter-ExtraBoldItalic\.woff\)|"data:image\/svg\+xml)/.test(css), 'U12 app.css and index.html call no other host (only the 4 bundled Inter files and one inline svg icon)');
   ok(/prefers-reduced-motion/.test(css) && cmpCss.indexOf('.ic') < 0, 'U13 reduced motion respected, shared compare.css left alone');
-  ok(/require\('\.\/uihelp\.js'\)/.test(appjs) && /U\.shortLine\(/.test(appjs) && /U\.splitGroups\(/.test(appjs) && /U\.doneCount\(/.test(appjs) && /classList\.remove\('running'\)/.test(appjs) && /VERSION = '0\.10\.44'/.test(appjs), 'U14 app.js uses the helpers, stops the progress animation in finally');
+  ok(/require\('\.\/uihelp\.js'\)/.test(appjs) && /U\.shortLine\(/.test(appjs) && /U\.splitGroups\(/.test(appjs) && /U\.doneCount\(/.test(appjs) && /classList\.remove\('running'\)/.test(appjs) && /VERSION = '0\.10\.45'/.test(appjs), 'U14 app.js uses the helpers, stops the progress animation in finally');
   function pngSize(f) { var b = fs.readFileSync(f); return b.slice(0, 8).toString('hex') === '89504e470d0a1a0a' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; }
   var resDir = path.join(__dirname, 'resources', 'android', 'res'), fgS = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 }, lgS = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
   var iconsOk = Object.keys(fgS).every(function (d) {
@@ -453,7 +454,7 @@ function pageUndef() { return undefined; }
 
   // S15 (D-096): which store sells what, native fast read, live results, hidden store test, Inter font, new screen.
   var SM = require('./src/storemap.js'), NFm = require('./src/nativefetch.js'), DT = require('./src/devtest.js'), Rn = require('./www/runner_core.js');
-  var stK = Rn.STORES.map(function (x) { return x.key; }), pk = function (q) { return SM.pick(q, Rn.STORES); };
+  var stK = Rn.STORES.concat(NEW_STORES).map(function (x) { return x.key; }), pk = function (q) { return SM.pick(q, Rn.STORES); };
   ok(Object.keys(SM.SELLS).sort().join() === stK.slice().sort().join() && SM.SELLS.amazon.length === 7 && SM.SELLS.flipkart.length === 7, 'S1 every runner store has an entry in the store map, Amazon and Flipkart sell everything');
   ok(SM.classify('iPhone 17 Pro')[0] === 'mobile' && SM.classify('boAt Airdopes 141')[0] === 'gadget' && SM.classify('red tape shoes for men')[0] === 'fashion' && SM.classify('Ponds cream')[0] === 'beauty' && SM.classify('Samsung washing machine')[0] === 'appliance' && SM.classify('xyz widget').length === 0 && SM.classify('').length === 0 && SM.classify(null).length === 0, 'S2 query kinds: phone, gadget, fashion, beauty, appliance, unknown, empty');
   var pI = pk('iPhone 17 Pro');

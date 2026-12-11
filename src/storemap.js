@@ -14,7 +14,11 @@ var SELLS = {
   meesho: ['fashion', 'beauty', 'home', 'gadget'],
   tatacliq: ['mobile', 'laptop', 'gadget', 'appliance', 'fashion', 'beauty', 'home'],
   croma: ['mobile', 'laptop', 'gadget', 'appliance'],
-  reliancedigital: ['mobile', 'laptop', 'gadget', 'appliance']
+  reliancedigital: ['mobile', 'laptop', 'gadget', 'appliance'],
+  purplle: ['beauty'],
+  snapdeal: ['mobile', 'laptop', 'gadget', 'appliance', 'fashion', 'beauty', 'home'],
+  tira: ['beauty'],
+  firstcry: ['fashion', 'beauty']
 };
 var ALWAYS = { amazon: 1, flipkart: 1 };
 // REGISTRY:END storemap_sells
@@ -101,7 +105,7 @@ var CHIP_DEFS = [
   { id: 'electronics', label: 'Electronics', tags: ['mobile', 'laptop', 'gadget', 'appliance'] },
   { id: 'fashion', label: 'Fashion', tags: ['fashion'] },
   { id: 'beauty', label: 'Beauty', tags: ['beauty'] },
-  { id: 'home', label: 'Home', tags: ['home'] }
+  { id: 'home', label: 'Home & Living', tags: ['home'] }
 ];
 // Chips come from the registry tags: a tag no chip covers gets a chip of its own, so a new category needs no code change.
 function chips(stores) {
@@ -114,7 +118,22 @@ function chips(stores) {
 function cleanSel(sel, stores) {
   var ids = {}; chips(stores).forEach(function (c) { ids[c.id] = 1; });
   var list = (sel && Array.isArray(sel.chips) ? sel.chips : []).filter(function (id, i, a) { return ids[id] && a.indexOf(id) === i; });
-  return { all: !!(sel && sel.all), chips: list };
+  var out = { all: !!(sel && sel.all), chips: list };
+  // R4 (D-227): stores (keys) the member turned off inside the chosen categories; kept only while categories are chosen, and only when there is one
+  if (!out.all && list.length && sel && Array.isArray(sel.off)) {
+    var have = {}; (stores || []).forEach(function (s) { have[s.key] = 1; });
+    var off = sel.off.filter(function (k, i, a) { return typeof k === 'string' && have[k] && a.indexOf(k) === i; });
+    if (off.length) out.off = off;
+  }
+  return out;
+}
+// R4 (D-227): the stores the chosen categories list in the picker, before any is turned off: [{ key, label, on }]; empty when no category is chosen or All stores is on.
+function pool(stores, sel) {
+  var list = stores || [], cs = cleanSel(sel, list), tags = [];
+  if (cs.all || !cs.chips.length) return [];
+  chips(list).forEach(function (c) { if (cs.chips.indexOf(c.id) >= 0) c.tags.forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); }); });
+  var open = choose('', list, sel).keys;
+  return list.filter(function (s) { var sells = SELLS[s.key] || []; return ALWAYS[s.key] || tags.some(function (t) { return sells.indexOf(t) >= 0; }); }).map(function (s) { return { key: s.key, label: s.label, on: open.indexOf(s.key) >= 0 }; });
 }
 // Returns { mode: 'all' | 'chips' | 'auto', cats, keys: [stores to open], skip: { key: 'short reason' } }.
 function choose(q, stores, sel) {
@@ -130,10 +149,11 @@ function choose(q, stores, sel) {
     var sells = SELLS[s.key] || [], hit = mode === 'all' || !tags.length || ALWAYS[s.key] || tags.some(function (c) { return sells.indexOf(c) >= 0; });
     if (hit) keys.push(s.key); else skip[s.key] = reason;
   });
+  if (mode === 'chips' && cs.off) { var kept = keys.filter(function (k) { return cs.off.indexOf(k) < 0; }); if (kept.length) { keys.forEach(function (k) { if (kept.indexOf(k) < 0) skip[k] = 'you turned it off'; }); keys = kept; } } // R4 (D-227): a store the member turned off stays off, and is still offered with "Also check"
   if (!keys.length) { keys = list.map(function (s) { return s.key; }); skip = {}; } // never an empty search
   return { mode: mode, cats: tags, keys: keys, skip: skip };
 }
 
-var API = { rank: rank, order: order, classify: classify, pick: pick, chips: chips, choose: choose, cleanSel: cleanSel, SELLS: SELLS, CAT_WORD: CAT_WORD, TERMS: TERMS };
+var API = { rank: rank, order: order, classify: classify, pick: pick, chips: chips, choose: choose, pool: pool, cleanSel: cleanSel, SELLS: SELLS, CAT_WORD: CAT_WORD, TERMS: TERMS };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 if (typeof window !== 'undefined') window.SmartSetuStoreMap = API; // extension page (plain script tag)

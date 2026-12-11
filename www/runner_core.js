@@ -14,7 +14,11 @@
     { key: 'meesho', label: 'Meesho', url: function (q) { return 'https://www.meesho.com/search?q=' + encodeURIComponent(q); } },
     { key: 'tatacliq', label: 'Tata CLiQ', url: function (q) { return 'https://www.tatacliq.com/search/?searchCategory=all&text=' + encodeURIComponent(q); } },
     { key: 'croma', label: 'Croma', url: function (q) { return 'https://www.croma.com/searchB?q=' + encodeURIComponent(q) + '%3Arelevance&text=' + encodeURIComponent(q); } },
-    { key: 'reliancedigital', label: 'Reliance Digital', url: function (q) { return 'https://www.reliancedigital.in/products?q=' + encodeURIComponent(q); } }
+    { key: 'reliancedigital', label: 'Reliance Digital', url: function (q) { return 'https://www.reliancedigital.in/products?q=' + encodeURIComponent(q); } },
+    { key: 'purplle', label: 'Purplle', url: function (q) { return 'https://www.purplle.com/search?q=' + encodeURIComponent(q); } },
+    { key: 'snapdeal', label: 'Snapdeal', url: function (q) { return 'https://www.snapdeal.com/search?keyword=' + encodeURIComponent(q) + '&sort=rlvncy'; } },
+    { key: 'tira', label: 'Tira', url: function (q) { return 'https://www.tirabeauty.com/products?q=' + encodeURIComponent(q); } },
+    { key: 'firstcry', label: 'FirstCry', url: function (q) { return 'https://www.firstcry.com/search?q=' + encodeURIComponent(q); } }
   ];
   // REGISTRY:END runner_stores
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }

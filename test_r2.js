@@ -40,7 +40,7 @@ function memStore(fail) { var m = {}; return { getItem: function (k) { if (fail)
 var d = fakeDoc(), box = d.mk('div'), hint = d.mk('p'), st = memStore(), seen = [];
 var pk = PUI.attach({ doc: d, box: box, hint: hint, SM: SM, stores: ST, storage: st, onChange: function (s) { seen.push(JSON.stringify(s)); } });
 var by = {}; box.children.forEach(function (b) { by[b.attrs['data-pk']] = b; });
-ok(box.children.map(function (b) { return b.textContent; }).join() === 'Auto,Electronics,Fashion,Beauty,Home,All stores' && by.auto.attrs['aria-pressed'] === 'true' && /^Auto:/.test(hint.textContent), 'picker draws Auto, 4 chips, All stores; Auto is on; hint says Auto');
+ok(box.children.map(function (b) { return b.textContent; }).join() === 'Auto,Electronics,Fashion,Beauty,Home & Living,All stores' && by.auto.attrs['aria-pressed'] === 'true' && /^Auto:/.test(hint.textContent), 'picker draws Auto, 4 chips, All stores; Auto is on; hint says Auto');
 ok(box.children.every(function (b) { return b.tag === 'button' && b.type === 'button'; }), 'every picker control is a plain button (never submits the form, never starts a search)');
 by.fashion.listeners.click(); by.beauty.listeners.click();
 ok(JSON.stringify(pk.get()) === '{"all":false,"chips":["fashion","beauty"]}' && by.auto.attrs['aria-pressed'] === 'false' && by.fashion.attrs['aria-pressed'] === 'true' && /Fashion, Beauty/.test(hint.textContent), 'two chips on: state, aria-pressed and hint');

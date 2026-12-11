@@ -4,6 +4,7 @@
 'use strict';
 var fs = require('fs'), path = require('path');
 var R = require('./www/runner_core.js'), W = require('./src/webtabs.js'), FR = require('./www/fetchread.js');
+var NEW_STORES = R.STORES.splice(9); // B1 (D-220): the checks below were written for the original 9 stores; Purplle and Snapdeal are covered in test_b1.js
 var pass = 0, fail = 0;
 function ck(n, c, x) { if (c) pass++; else { fail++; console.log('FAIL ' + n + (x ? ' ' + JSON.stringify(x) : '')); } }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -104,7 +105,7 @@ var AZ = R.STORES.filter(function (s) { return s.key === 'amazon'; })[0], RD = R
   ck('6e runner_core and fetchread are byte-identical in app-spike/www and extension', ['runner_core.js', 'fetchread.js'].every(function (f) { return fs.readFileSync(path.join(__dirname, 'www', f), 'utf8') === fs.readFileSync(path.join(ext, f), 'utf8'); }), 0);
   var wt = fs.readFileSync(path.join(__dirname, 'src/webtabs.js'), 'utf8');
   ck('6f webtabs uses the id of the load event and a per object answer prefix', /lid = ev && ev\.id != null/.test(wt) && /'c' \+ inst \+ '_'/.test(wt), 0);
-  ck('6g version 0.10.44', /VERSION = '0\.10\.44'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.44', 0);
+  ck('6g version 0.10.45', /VERSION = '0\.10\.45'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.45', 0);
 
   console.log('test_s23_13: ' + pass + ' pass, ' + fail + ' fail');
   process.exit(fail ? 1 : 0);

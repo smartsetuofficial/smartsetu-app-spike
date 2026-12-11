@@ -11,7 +11,7 @@ var app = rd('src/app.js'), ui_src = rd('src/creditsui.js'), pkg = JSON.parse(rd
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), panel = rd('../credits-worker/admin-panel/admin.html');
 
 // ---- source checks ----
-ck('S1 version 0.10.44 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.44'/.test(app) && pkg.version === '0.10.44' && lock.version === '0.10.44' && lock.packages[''].version === '0.10.44');
+ck('S1 version 0.10.45 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.45'/.test(app) && pkg.version === '0.10.45' && lock.version === '0.10.45' && lock.packages[''].version === '0.10.45');
 ck('S2 a failed Compare opens the dialog for every code and keeps the loose line only when the dialog cannot open', /CUIx\.notice\(gr\.code, gr\.msg\) === true/.test(app) && /say\(shown \? '' : gr\.msg\)/.test(app) && /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit/.test(app) && /else if \(CUIx && CUIx\.notice\)/.test(app));
 ck('S3 the app asks the server for the balance again when it comes back (visibility and focus), at most every 3 seconds and never during a search', /addEventListener\('visibilitychange'/.test(app) && /addEventListener\('focus', refAgain\)/.test(app) && /t - lastRef < 3000 \|\| busy/.test(app));
 ck('S4 the Worker delete and replace only act on paid codes, delete only on a revoked one, replace moves the balance with a guarded update', /act === 'delete_code' \|\| act === 'replace_code'/.test(hsrc) && /a\.kind === 'trial'\) return fail\(400, 'not_paid'\)/.test(hsrc) && /if \(!a\.disabled\) return fail\(409, 'not_revoked'\)/.test(hsrc) && /disabled = 0 AND balance = \?/.test(hsrc));

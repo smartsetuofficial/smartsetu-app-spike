@@ -10,7 +10,7 @@ var app = rd('src/app.js'), html = rd('www/index.html'), css = rd('www/app.css')
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), mig = rd('../credits-worker/migrate_c6d.sql');
 
 // ---- source checks ----
-ck('C1 version 0.10.44 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.44'/.test(app) && pkg.version === '0.10.44' && lock.version === '0.10.44' && lock.packages[''].version === '0.10.44');
+ck('C1 version 0.10.45 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.45'/.test(app) && pkg.version === '0.10.45' && lock.version === '0.10.45' && lock.packages[''].version === '0.10.45');
 ck('C2 the Device plugin is a pinned dependency and in the lock', pkg.dependencies['@capacitor/device'] === '8.0.3' && lock.packages['node_modules/@capacitor/device'].version === '8.0.3' && lock.packages[''].dependencies['@capacitor/device'] === '8.0.3');
 ck('C3 app.js reads the id with Device.getId and hands it to the credits glue', /import \{ Device \} from '@capacitor\/device'/.test(app) && /Device\.getId\(\)/.test(app) && /aid: function \(\)/.test(app));
 ck('C4 app.js opens the dialog when no credit is left', /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit\(?/.test(app) || /gr\.code === 'no_credit' && CUIx && CUIx\.noCredit/.test(app));
