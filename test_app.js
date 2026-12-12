@@ -1,6 +1,6 @@
 /* smartsetu app / test_app v0.1 (S14-1). Run: node test_app.js. Mock plugin + captured fixture; no network, no phone. */
 'use strict';
-var CATS_N = require('../category_registry.js').CATEGORIES.length; // R6 (D-231)
+var CATS_N; try { CATS_N = require('../category_registry.js').CATEGORIES.length; } catch (e) { CATS_N = Infinity; console.log('SKIP category count limit: category_registry.js is outside this repo (it runs on the owner PC)'); } // R6 (D-231)
 var fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 var W = require('./src/webtabs.js');
 var R = require('./www/runner_core.js');
