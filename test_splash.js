@@ -1,5 +1,6 @@
 /* R3 (D-219) test: opening screen + the Home & Living chip name. Offline, Node only. Does NOT prove how it looks or runs on a real phone. */
 'use strict';
+var EC = require('../expect_chips.js'); // R6 (D-231): the chip list is worked out from the category and store registries
 var REG_ST = require('../store_registry.js').STORES, REG_N = REG_ST.length; // G1 (D-222): store counts and lists come from the registry, not from numbers typed here
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var pass = 0, fail = 0;
@@ -59,7 +60,7 @@ var c1 = false; try { run(null); c1 = true; } catch (e) { c1 = false; } ok(c1, '
 ok(app.indexOf('R3 (D-219)') < app.indexOf('initCards();', app.indexOf('R3 (D-219)')) && app.indexOf("document.addEventListener('DOMContentLoaded'") < app.indexOf('R3 (D-219)'), 'the block runs first in the DOM ready handler, before anything else can fail');
 
 // 4. chip name
-ok(SM.chips(R.STORES).map(function (c) { return c.label; }).join() === 'Electronics,Fashion,Beauty,Home & Living' && SM.chips(R.STORES)[3].id === 'home', 'chip name is Home & Living and the saved id stays home');
+ok(SM.chips(R.STORES).map(function (c) { return c.label; }).join() === EC.labels(R.STORES).join() && SM.chips(R.STORES)[3].id === 'home', 'chip name is Home & Living and the saved id stays home');
 ok(rd('src/storemap.js') === rd('../extension/storemap.js'), 'extension storemap.js is a byte copy');
 var hs = SM.choose('x', R.STORES, { chips: ['home'] });
 ok(hs.keys.join() === REG_ST.filter(function (s) { return s.sells.indexOf('home') >= 0; }).map(function (s) { return s.key; }).join() && Object.keys(hs.skip).sort().join() === REG_ST.filter(function (s) { return s.sells.indexOf('home') < 0; }).map(function (s) { return s.key; }).sort().join(), 'the Home & Living chip opens: ' + hs.keys.join(','));

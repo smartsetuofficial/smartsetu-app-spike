@@ -1,5 +1,6 @@
 /* smartsetu app / test_app v0.1 (S14-1). Run: node test_app.js. Mock plugin + captured fixture; no network, no phone. */
 'use strict';
+var CATS_N = require('../category_registry.js').CATEGORIES.length; // R6 (D-231)
 var fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 var W = require('./src/webtabs.js');
 var R = require('./www/runner_core.js');
@@ -258,7 +259,7 @@ function pageUndef() { return undefined; }
   W.mergeRuns(outM, { runs: [sH] });
   ok(outM.runs[0].state === 'ok' && outM.runs[0].slow === true && outM.snapshots.length === 2, 'H14 a slow run replaces the timed-out run and its snapshot is used');
   var appH = read('src/app.js');
-  ok(/VERSION = '0\.10\.45'/.test(appH) && /W\.timedOutLabels\(out\.runs\)/.test(appH) && /W\.slowRead\(tabs2, storeOf\(slowL\[sl\]\), q, smartsetuCollect, \{\}\)/.test(appH) && !/'3rd try'|'2nd try'/.test(appH) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 4, 'H15 app wiring: slow third try (no try label on the member screen, R13), one runAll inside runStores, 3 callers');
+  ok(/VERSION = '0\.10\.46'/.test(appH) && /readSlow: async function/.test(appH) && /W\.slowRead\(tabs2, st, q, smartsetuCollect, \{ totalMs: cap \}\)/.test(appH) && !/'3rd try'|'2nd try'/.test(appH) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 3, 'H15 app wiring: a timed out store gets the slow read as its ONE retry (R5, D-230; no try label on the member screen, R13), one runAll inside runStores, 2 callers');
 
   // B: the real runner_core with the shim: 9 stores, Myntra off, one webview at a time, all closed, Amazon read and compared
   if (fxSnap) {
@@ -345,7 +346,7 @@ function pageUndef() { return undefined; }
   ok(rl.length === 2 && /still 0 cards/.test(rl[0]) && /price elements 59/.test(rl[0]) && /grid 40/.test(rl[0]) && /^Cut html 1 /.test(rl[1]), 'J11 rescue report lines show counts and the cut html');
   var jrep = W.buildReport({ version: 'v', rescue: ['Flipkart rescue: x'] });
   ok(/CARD RESCUE \(S14-1g\)/.test(jrep) && /Flipkart rescue: x/.test(jrep), 'J12 report has a CARD RESCUE section');
-  ok(/W\.rescueRead\(tabs2, storeOf\(empty\[em\]\), q, \{\}\)/.test(appH) && /var empty = W\.failingLabels\(out\.runs\)/.test(appH) && /rr\.state === 'ok'/.test(appH) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 4, 'J13 app wiring: rescue only for stores still empty, an ok run replaces the empty one, one runAll inside runStores');
+  ok(/readRescue: async function/.test(appH) && /W\.rescueRead\(tabs2, st, q, \{\}\)/.test(appH) && /RT\.makeRetries\(/.test(appH) && /rr && rr\.state === 'ok'/.test(read('src/retries.js')) && (appH.match(/\.runAll\(/g) || []).length === 1 && (appH.match(/runStores\(/g) || []).length === 3, 'J13 app wiring: the card rescue is the ONE retry of a store that gave no listings (R5, D-230), an ok retry replaces the first answer, one runAll inside runStores');
   var rescSrc = W.cardRescue.toString();
   ok(rescSrc.indexOf('fetch(') < 0 && rescSrc.indexOf('XMLHttpRequest') < 0 && rescSrc.indexOf('localStorage') < 0 && rescSrc.indexOf('document.cookie') < 0 && rescSrc.indexOf('eval(') < 0, 'J14 page function reads only: no network, storage, cookie, eval');
 
@@ -389,12 +390,12 @@ function pageUndef() { return undefined; }
   if (fs.existsSync(ext)) ok(['pagesnap.js', 'bundle.js', 'runner_core.js', 'view.js', 'compare.css'].every(function (f) { return sha12(path.join(www, f)) === sha12(path.join(ext, f)); }), 'D1 www copies equal the extension files');
   var cfg = JSON.parse(read('capacitor.config.json')), pkg = JSON.parse(read('package.json')), appjs = read('src/app.js'), html = read('www/index.html'), yml = read('.github/workflows/apk.yml');
   ok(cfg.appId === 'in.smartsetu.app' && cfg.appName === 'SmartSetu' && cfg.webDir === 'www', 'D2 app id and name (D-080)');
-  ok(pkg.version === '0.10.45' && !/probe: true/.test(appjs) && !/showDiag|showReport|copyReport/.test(appjs), 'D3b app version 0.10.15, no diagnostic or report wired in app.js (the hidden store test lives in devtest.js, D-096)');
+  ok(pkg.version === '0.10.46' && !/probe: true/.test(appjs) && !/showDiag|showReport|copyReport/.test(appjs), 'D3b app version 0.10.15, no diagnostic or report wired in app.js (the hidden store test lives in devtest.js, D-096)');
   ok(/test_app\.js/.test(pkg.scripts.test) && /test_spike\.js/.test(pkg.scripts.test), 'D3 npm test runs both test files');
   ok(appjs.indexOf('innerHTML') < 0 && (appjs.match(/localStorage/g) || []).length === 3 && /OF\.loadCards\(store\)/.test(appjs) && appjs.indexOf('fetch(') < 0 && appjs.indexOf('eval(') < 0, 'D4 app.js: no innerHTML, storage only for the member own card list (D-117, S22b-2), the credits device key and code (C4b-1) and the update notice Later time (D-193), no network call, no eval');
-  ok((appjs.match(/\.runAll\(/g) || []).length === 1 && (appjs.match(/runStores\(/g) || []).length === 4 && appjs.indexOf('await runStores(') > appjs.indexOf('async function startRun') && (appjs.match(/startRun\(/g) || []).length === 4 && /async function fullRun\(q, useAI\)[^]*?await startRun\(q, null\)/.test(appjs) && /fullRun: fullRun, testMode:/.test(appjs) && /if \(testing\) \{ say\('Full Test Mode is running/.test(appjs) && /addEventListener\('submit', onSubmit\)/.test(appjs) && /getElementById\('morebtn'\)|\$\('morebtn'\)\.addEventListener\('click'/.test(appjs), 'D5 stores start only inside startRun, reached only from the Compare submit, the also-check tap or the owner Full Test Mode tap (D-010, D-151)');
+  ok((appjs.match(/\.runAll\(/g) || []).length === 1 && (appjs.match(/runStores\(/g) || []).length === 3 && appjs.indexOf('await runStores(') > appjs.indexOf('async function startRun') && (appjs.match(/startRun\(/g) || []).length === 4 && /async function fullRun\(q, useAI\)[^]*?await startRun\(q, null\)/.test(appjs) && /fullRun: fullRun, testMode:/.test(appjs) && /if \(testing\) \{ say\('Full Test Mode is running/.test(appjs) && /addEventListener\('submit', onSubmit\)/.test(appjs) && /getElementById\('morebtn'\)|\$\('morebtn'\)\.addEventListener\('click'/.test(appjs), 'D5 stores start only inside startRun, reached only from the Compare submit, the also-check tap or the owner Full Test Mode tap (D-010, D-151)');
   ok(/customUserAgent/.test(appjs) && !/readOffers|structureProbe/.test(appjs) && (appjs.match(/offerProbe/g) || []).length === 1 && /async function runOffers/.test(appjs) && /desktopUa\(navigator\.userAgent\)/.test(appjs) && /retry && run\.state === 'off'/.test(appjs), 'D6b second try kept, structure and offers reads gone');
-  ok(/slots: slots/.test(appjs) && /MAX_TABS = 2/.test(appjs) && /foreground: false/.test(appjs) && /enabledMap\(\)/.test(appjs), 'D6 at most two hidden pages at once (S23-13), hidden, Myntra off');
+  ok(/slots: slots/.test(appjs) && /MAX_TABS = 4/.test(appjs) && /foreground: false/.test(appjs) && /enabledMap\(\)/.test(appjs), 'D6 at most four hidden pages at once (R5, D-230; was two), hidden, Myntra off');
   var order = ['bundle.js', 'pagesnap.js', 'runner_core.js', 'view.js', 'app.js'].map(function (f) { return html.indexOf('src="' + f + '"'); });
   ok(order.every(function (x, i) { return x >= 0 && (i === 0 || x > order[i - 1]); }), 'D7 index.html loads the 5 scripts in order');
   ok(html.indexOf('<form') >= 0 && html.indexOf('viewport-fit=cover') >= 0 && html.indexOf('SmartSetu') >= 0 && html.indexOf('Spike') < 0, 'D8 index.html is the app screen (form, safe area, no spike text)');
@@ -436,7 +437,7 @@ function pageUndef() { return undefined; }
   ok(html.indexOf('href="compare.css"') >= 0 && html.indexOf('href="app.css"') > html.indexOf('href="compare.css"') && html.indexOf('name="theme-color"') > 0 && /id="pbar"[^>]*role="progressbar"/.test(html) && html.indexOf('id="pcount"') > 0 && html.indexOf('id="pfill"') > 0, 'U11 index.html loads app.css after compare.css, has the progress bar and theme colour');
   ok(!/https?:\/\/(?!www\.w3\.org)/.test(css) && !/https?:\/\/(?!www\.w3\.org)/.test(html) && !/@import/.test(css) && !/url\((?!fonts\/Inter-(Regular|Medium|Bold)\.woff2\)|fonts\/Inter-ExtraBoldItalic\.woff\)|"data:image\/svg\+xml)/.test(css), 'U12 app.css and index.html call no other host (only the 4 bundled Inter files and one inline svg icon)');
   ok(/prefers-reduced-motion/.test(css) && cmpCss.indexOf('.ic') < 0, 'U13 reduced motion respected, shared compare.css left alone');
-  ok(/require\('\.\/uihelp\.js'\)/.test(appjs) && /U\.shortLine\(/.test(appjs) && /U\.splitGroups\(/.test(appjs) && /U\.doneCount\(/.test(appjs) && /classList\.remove\('running'\)/.test(appjs) && /VERSION = '0\.10\.45'/.test(appjs), 'U14 app.js uses the helpers, stops the progress animation in finally');
+  ok(/require\('\.\/uihelp\.js'\)/.test(appjs) && /U\.shortLine\(/.test(appjs) && /U\.splitGroups\(/.test(appjs) && /U\.doneCount\(/.test(appjs) && /classList\.remove\('running'\)/.test(appjs) && /VERSION = '0\.10\.46'/.test(appjs), 'U14 app.js uses the helpers, stops the progress animation in finally');
   function pngSize(f) { var b = fs.readFileSync(f); return b.slice(0, 8).toString('hex') === '89504e470d0a1a0a' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; }
   var resDir = path.join(__dirname, 'resources', 'android', 'res'), fgS = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 }, lgS = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
   var iconsOk = Object.keys(fgS).every(function (d) {
@@ -455,7 +456,7 @@ function pageUndef() { return undefined; }
   // S15 (D-096): which store sells what, native fast read, live results, hidden store test, Inter font, new screen.
   var SM = require('./src/storemap.js'), NFm = require('./src/nativefetch.js'), DT = require('./src/devtest.js'), Rn = require('./www/runner_core.js');
   var stK = Rn.STORES.concat(NEW_STORES).map(function (x) { return x.key; }), pk = function (q) { return SM.pick(q, Rn.STORES); };
-  ok(Object.keys(SM.SELLS).sort().join() === stK.slice().sort().join() && SM.SELLS.amazon.length === 7 && SM.SELLS.flipkart.length === 7, 'S1 every runner store has an entry in the store map, Amazon and Flipkart sell everything');
+  ok(Object.keys(SM.SELLS).sort().join() === stK.slice().sort().join() && SM.SELLS.amazon.length >= 7 && SM.SELLS.flipkart.length >= 7 && SM.SELLS.amazon.length <= CATS_N, 'S1 every runner store has an entry in the store map, Amazon and Flipkart sell everything');
   ok(SM.classify('iPhone 17 Pro')[0] === 'mobile' && SM.classify('boAt Airdopes 141')[0] === 'gadget' && SM.classify('red tape shoes for men')[0] === 'fashion' && SM.classify('Ponds cream')[0] === 'beauty' && SM.classify('Samsung washing machine')[0] === 'appliance' && SM.classify('xyz widget').length === 0 && SM.classify('').length === 0 && SM.classify(null).length === 0, 'S2 query kinds: phone, gadget, fashion, beauty, appliance, unknown, empty');
   var pI = pk('iPhone 17 Pro');
   ok(pI.keys.join() === 'amazon,flipkart,tatacliq,croma,reliancedigital' && !!pI.skip.myntra && !!pI.skip.ajio && !!pI.skip.nykaa && !!pI.skip.meesho && /phones/.test(pI.skip.myntra), 'S3 a phone search skips the fashion and beauty stores and says why');
@@ -517,7 +518,7 @@ function pageUndef() { return undefined; }
     var az7 = or7.runs.filter(function (r) { return r.store === 'Amazon'; })[0];
     ok(az7 && az7.state === 'ok' && az7.ms < 1500 && Date.now() - t7 < 2000 && wr7.earlyCount() === 1, 'R7 real runner: a store whose load event never comes is read in ' + (az7 && az7.ms) + ' ms, not after the 4000 ms load limit'); wr7.dispose();
   }
-  ok(/function mkTabs\(ua\) \{ var t = W\.createWebTabs\(ua \? pluginApi\(ua\) : pluginApi\(\), \{ ready: true \}\)/.test(appjs) && (appjs.match(/\{ ready: true \}/g) || []).length === 2 && (appjs.match(/mkTabs\(/g) || []).length === 8 && /function readyCount/.test(read('src/webtabs.js')), 'R8 app turns the ready option on for all eight webtabs objects (first pass, deferred stores, second try, slow read, rescue, Myntra, Croma, offers)');
+  ok(/function mkTabs\(ua\) \{ var t = W\.createWebTabs\(ua \? pluginApi\(ua\) : pluginApi\(\), \{ ready: true \}\)/.test(appjs) && (appjs.match(/\{ ready: true \}/g) || []).length === 2 && (appjs.match(/mkTabs\(/g) || []).length === 7 && /function readyCount/.test(read('src/webtabs.js')), 'R8 app turns the ready option on for every webtabs object (the definition, first pass, deferred stores, slow read, rescue, Myntra, Croma, offers: 7 mentions after R5)');
 
   // L: S15b (D-097) premium look: bigger type, glow, trust strip, stronger cards. Every claim on the screen is checked against the real code.
   var SMq = require('./src/storemap.js'), cssL = read('www/app.css'), htmlL = read('www/index.html');
@@ -550,7 +551,7 @@ function pageUndef() { return undefined; }
   ok(/\.tag\{display:inline-flex;[^}]*border:1px solid rgba\(255,255,255,\.38\)/.test(cT) && /\.try::after\{content:"";flex:1;height:1px/.test(cT) && /\.perks li\{[^}]*min-height:70px/.test(cT) && /\.privacy\{[^}]*font-size:10\.5px/.test(cT), 'T7 pill, rule line, 70px benefit cards and the small privacy text, measured from the mockup');
   // S20b (V-321, V-317, V-318, V-324, V-320)
   ok(/--sat:var\(--safe-area-inset-top,env\(safe-area-inset-top,0px\)\)/.test(cT) && /\.top\{padding-top:var\(--sat\)/.test(cT) && /\.foot\{padding-bottom:calc\(48px \+ var\(--sab\)\)/.test(cT), 'S1 header and footer use the Capacitor safe-area variable first, env() second (header was under the status bar)');
-  ok(/var PAUSED = \{\};/.test(aT) && !/Myntra: 'Not on the phone/.test(aT) && /pass1\.Myntra = false/.test(aT) && /W\.rescueRead\(tabs2, storeOf\('Myntra'\), q, \{\}\)/.test(aT) && /filter\(notMyntra\)/.test(aT) && JSON.stringify(W.enabledMap()) === '{}', 'S2 Myntra is on: read after the others through the card rescue, not held in the first pass, not read a second time');
+  ok(/var PAUSED = \{\};/.test(aT) && !/Myntra: 'Not on the phone/.test(aT) && /pass1\.Myntra = false/.test(aT) && /W\.rescueRead\(tabs2, storeOf\('Myntra'\), q, \{\}\)/.test(aT) && /skip: \['Myntra', 'Croma'\]/.test(aT) && JSON.stringify(W.enabledMap()) === '{}', 'S2 Myntra is on: read after the others through the card rescue, not held in the first pass, not read a second time');
   ok(/id="qclear"/.test(hT) && /qc\.addEventListener\('click'/.test(aT) && /search-cancel-button/.test(cT), 'S3 own clear button in the search field (the native one is hidden)');
   var psS = read('www/pagesnap.js'), sdS = read('www/snapdoc.js');
   ok(/clean\(p, isSp \|\| isAd \? 1500 : 12000\)/.test(psS) && /capH = isSp \|\| isAd \? 1500 : 12000/.test(sdS) && !/6000/.test(psS) && !/slice\(0, 6000\)/.test(sdS) && /filter\(c => !c\.sponsored && !c\.ad\)\.length >= 24/.test(psS), 'S4 card html cap 12000 (ads 1500) and ads do not use up the 24 card limit, in the page read and the fast read');

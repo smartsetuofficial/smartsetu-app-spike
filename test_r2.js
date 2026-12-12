@@ -1,6 +1,9 @@
 /* R2 (D-217) test: store picker. Auto picks stores from the words of the search, chips and All stores override, a skipped store is offered with Also check,
  * the choice is kept, the extension copy of the shared files is byte equal, and the extension Also check run merges with the first run. Offline, Node only. */
 'use strict';
+var EC = require('../expect_chips.js'); // R6 (D-231)
+var REGS = require('../store_registry.js').STORES;
+var BSK = REGS.filter(function (s) { return !s.always && s.sells.indexOf('beauty') < 0; }), BSK_KEYS = BSK.map(function (s) { return s.key; }).join(), BSK_NAMES = BSK.map(function (s) { return s.name; }).join(', '); // the stores a beauty search skips, worked out from the registry
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var CODE = path.join(__dirname, '..');
 var SM = require('./src/storemap.js'), PUI = require('./src/pickerui.js'), R = require('./www/runner_core.js'), V = require('../extension/view.js');
@@ -25,11 +28,11 @@ ok(SM.choose('saree', ST, null).keys.indexOf('croma') < 0 && SM.choose('washing 
 
 // 2. chips come from the registry tags
 var ch = SM.chips(ST);
-ok(ch.map(function (c) { return c.id; }).join() === 'electronics,fashion,beauty,home', 'chips from the registry: Electronics, Fashion, Beauty, Home');
+ok(ch.map(function (c) { return c.label; }).join() === EC.labels(ST).join() && ch.map(function (c) { return c.id; }).slice(0, 4).join() === 'electronics,fashion,beauty,home', 'chips from the registry: the 4 groups first, then one chip per other category (Baby)');
 SM.SELLS.zzfake = ['baby', 'fashion']; var ch2 = SM.chips(ST.concat([{ key: 'zzfake', label: 'Fake' }]));
 ok(ch2.some(function (c) { return c.id === 'baby' && c.label === 'Baby' && c.tags.join() === 'baby'; }) && SM.choose('x', ST.concat([{ key: 'zzfake', label: 'Fake' }]), { chips: ['baby'] }).keys.indexOf('zzfake') >= 0, 'a new tag in the registry gets its own chip and works without a code change');
 delete SM.SELLS.zzfake;
-ok(SM.chips(ST).length === 4, 'chip list is back to 4 after the fake store');
+ok(SM.chips(ST).length === EC.labels(ST).length, 'chip list is back to the registry chips after the fake store');
 
 // 3. pickerui on a fake DOM
 function fakeDoc() {
@@ -40,7 +43,7 @@ function memStore(fail) { var m = {}; return { getItem: function (k) { if (fail)
 var d = fakeDoc(), box = d.mk('div'), hint = d.mk('p'), st = memStore(), seen = [];
 var pk = PUI.attach({ doc: d, box: box, hint: hint, SM: SM, stores: ST, storage: st, onChange: function (s) { seen.push(JSON.stringify(s)); } });
 var by = {}; box.children.forEach(function (b) { by[b.attrs['data-pk']] = b; });
-ok(box.children.map(function (b) { return b.textContent; }).join() === 'Auto,Electronics,Fashion,Beauty,Home & Living,All stores' && by.auto.attrs['aria-pressed'] === 'true' && /^Auto:/.test(hint.textContent), 'picker draws Auto, 4 chips, All stores; Auto is on; hint says Auto');
+ok(box.children.map(function (b) { return b.textContent; }).join() === 'Auto,' + EC.labels(ST).join() + ',All stores' && by.auto.attrs['aria-pressed'] === 'true' && /^Auto:/.test(hint.textContent), 'picker draws Auto, the registry chips, All stores; Auto is on; hint says Auto');
 ok(box.children.every(function (b) { return b.tag === 'button' && b.type === 'button'; }), 'every picker control is a plain button (never submits the form, never starts a search)');
 by.fashion.listeners.click(); by.beauty.listeners.click();
 ok(JSON.stringify(pk.get()) === '{"all":false,"chips":["fashion","beauty"]}' && by.auto.attrs['aria-pressed'] === 'false' && by.fashion.attrs['aria-pressed'] === 'true' && /Fashion, Beauty/.test(hint.textContent), 'two chips on: state, aria-pressed and hint');
@@ -103,12 +106,12 @@ async function pageRun() {
 }
 (async function () {
   var p = await pageRun(), c0 = p.calls[0], off0 = ST.filter(function (s) { return c0[s.label] === false; }).map(function (s) { return s.key; }).join();
-  ok(p.calls.length === 1 && off0 === 'croma,reliancedigital', 'extension Auto, "ponds cream": Croma and Reliance Digital are not opened, the others are');
-  ok(p.ids.morebox.hidden === false && /Also check 2 other stores \(Croma, Reliance Digital\)/.test(p.ids.morebtn.textContent), 'extension: the Also check button names the skipped stores');
+  ok(p.calls.length === 1 && off0 === BSK_KEYS, 'extension Auto, "ponds cream": the stores that do not sell beauty are not opened, the others are');
+  ok(p.ids.morebox.hidden === false && new RegExp('Also check ' + BSK.length + ' other stores \\(' + BSK_NAMES + '\\)').test(p.ids.morebtn.textContent), 'extension: the Also check button names the skipped stores');
   ok(/Skipped: does not usually sell beauty products/.test(p.ids.plist.textContent), 'extension: the progress list says why a store was skipped');
   await p.more();
   var c1 = p.calls[1], on1 = ST.filter(function (s) { return c1[s.label] !== false; }).map(function (s) { return s.key; }).join();
-  ok(p.calls.length === 2 && on1 === 'croma,reliancedigital' && p.gates() === 1, 'extension Also check: only the skipped stores run, the credit gate is not called again');
+  ok(p.calls.length === 2 && on1 === BSK_KEYS && p.gates() === 1, 'extension Also check: only the skipped stores run, the credit gate is not called again');
   var last = p.searches[p.searches.length - 1].split(',');
   ok(last.length === ST.length && ST.every(function (s) { return last.indexOf(s.key) >= 0; }) && p.ids.morebox.hidden === true, 'extension Also check: the new list holds the snapshots of all stores, the button goes away');
   p.sel({ all: true, chips: [] }); await p.submit();

@@ -520,3 +520,5 @@ html.hfpsm .privacy svg{width:1.3rem;height:1.3rem}
 @keyframes spPulse{0%,100%{opacity:.7}50%{opacity:1}}
 @keyframes spOut{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.splash{animation:spOut .3s ease-in 1.4s forwards}.sp-glow,.sp-card,.sp-shine,.sp-ground,.sp-name,.sp-motto,.sp-tag{animation:none}}
+/* R7 (D-232, owner screenshot 11 Dec 2026): the Android 3-button bar sat on top of the Card offers row. A solid bar in the app colour, as high as the bottom inset (--sab), now sits under the system buttons, so they are readable and the page scrolls under it. Height 0 where there is no inset (gesture bar). It never blocks a tap. */
+body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:var(--sab);background:#011A52;pointer-events:none;z-index:40}

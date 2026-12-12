@@ -11,7 +11,7 @@ var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.pa
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), crs = rd('src/credits.js'), mig = rd('../credits-worker/migrate_c6f.sql');
 
 // ---- source checks ----
-ck('S1 version 0.10.45 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.45'/.test(app) && pkg.version === '0.10.45' && lock.version === '0.10.45' && lock.packages[''].version === '0.10.45');
+ck('S1 version 0.10.46 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.46'/.test(app) && pkg.version === '0.10.46' && lock.version === '0.10.46' && lock.packages[''].version === '0.10.46');
 ck('S2 table phone_codes is in schema and migration, the migration is safe to run twice and never drops or deletes', /CREATE TABLE IF NOT EXISTS phone_codes/.test(schema) && /CREATE TABLE IF NOT EXISTS phone_codes/.test(mig) && !/DROP|DELETE|ALTER/i.test(mig));
 ck('S3 the Worker never binds the raw phone id and never stores the code (only hashes)', !/bind\([^)]*\bb\.aid\b/.test(hsrc) && !/INTO phone_codes\([^)]*\bcode\b[,)]/.test(hsrc) && /INSERT OR REPLACE INTO phone_codes\(aid_hash, code_hash, dev, first_seen\)/.test(hsrc));
 ck('S4 doPhone stays read only', (function () { var a = hsrc.indexOf('async function doPhone'), b = hsrc.indexOf('async function doLink'); var s = hsrc.slice(a, b); return a > 0 && b > a && !/INSERT|UPDATE|DELETE/i.test(s); })());

@@ -96,16 +96,16 @@ var AZ = R.STORES.filter(function (s) { return s.key === 'amazon'; })[0], RD = R
 
   // 6 app wiring (static) and shared copies
   var app = fs.readFileSync(path.join(__dirname, 'src/app.js'), 'utf8');
-  ck('6a MAX_TABS = 2, GATE 50 s, one pool per search, opts use the pool', /MAX_TABS = 2/.test(app) && /GATE_MS = 50000/.test(app) && /var slots = R\.makeSlots\(MAX_TABS\)/.test(app) && /slots: slots/.test(app) && !/maxTabs: 1/.test(app), 0);
+  ck('6a MAX_TABS = 4, no time gate (R5, D-230), one pool per search, opts use the pool', /MAX_TABS = 4/.test(app) && !/GATE_MS|deadlineAt/.test(app) && /var slots = R\.makeSlots\(MAX_TABS\)/.test(app) && /slots: slots/.test(app) && !/maxTabs: 1/.test(app), 0);
   var iH = app.indexOf('var hiDone'), iP = app.indexOf('out = await runStores(tabs, o1)');
   ck('6b Myntra and Croma start BEFORE the first pass is awaited and wait for a slot', iH > 0 && iH < iP && /slots\.run\(si < ord\.hi\.length \? 1 : 4, stepOf\[seq\[si\]\]\)/.test(app), [iH, iP]);
-  ck('6c their results are merged into out after the other stages, skipped ones are not marked retried', /await hiDone;/.test(app) && /W\.mergeRuns\(out, \{ runs: hiRuns \}\)/.test(app) && /r\.state === 'skipped'\) r\.retried = false/.test(app), 0);
+  ck('6c their results are merged into out after the other stages, nobody is skipped (R5, D-230)', /await hiDone;/.test(app) && /W\.mergeRuns\(out, \{ runs: hiRuns \}\)/.test(app) && !/skipRun|'skipped'/.test(app), 0);
   ck('6d the old sequential loops are gone', !/await stepOf\[ord\.hi\[hi\]\]\(\)/.test(app) && !/await stepOf\[ord\.lo\[lo\]\]\(\)/.test(app), 0);
   var ext = path.join(__dirname, '..', 'extension');
   ck('6e runner_core and fetchread are byte-identical in app-spike/www and extension', ['runner_core.js', 'fetchread.js'].every(function (f) { return fs.readFileSync(path.join(__dirname, 'www', f), 'utf8') === fs.readFileSync(path.join(ext, f), 'utf8'); }), 0);
   var wt = fs.readFileSync(path.join(__dirname, 'src/webtabs.js'), 'utf8');
   ck('6f webtabs uses the id of the load event and a per object answer prefix', /lid = ev && ev\.id != null/.test(wt) && /'c' \+ inst \+ '_'/.test(wt), 0);
-  ck('6g version 0.10.45', /VERSION = '0\.10\.45'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.45', 0);
+  ck('6g version 0.10.46', /VERSION = '0\.10\.46'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.46', 0);
 
   console.log('test_s23_13: ' + pass + ' pass, ' + fail + ' fail');
   process.exit(fail ? 1 : 0);

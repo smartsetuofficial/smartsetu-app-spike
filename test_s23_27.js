@@ -54,6 +54,6 @@ function mk(text, ver, st, clock, calls) { return U.make({ version: ver || '0.10
   ck('5g the module has no fetch(, no eval(, no innerHTML, no Function(', !/fetch\(|eval\(|innerHTML|Function\(/.test(mod));
   ck('5h the whole wiring sits in try/catch so a problem never stops the app', /an update notice problem never stops the app/.test(app));
   // the file the site serves (copy of the real file is checked by the owner script; here the shape of the sample)
-  ck('6a app version is 0.10.45 in app.js and package.json', /VERSION = '0\.10\.45'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.45');
+  ck('6a app version is 0.10.46 in app.js and package.json', /VERSION = '0\.10\.46'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.46');
   console.log('test_s23_27: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();

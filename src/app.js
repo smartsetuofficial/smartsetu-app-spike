@@ -15,13 +15,14 @@ var PK = null; // R2 (D-217): the store picker under the search box (set in init
 var NF = require('./nativefetch.js');
 var Dev = require('./devtest.js');
 var Car = require('./carousel.js'); // S22g: Why SmartSetu cards slide one by one
+var RT = require('./retries.js'); // R5 (D-230): one strong retry per failed store, started at once, logic tested in Node (test_r5.js)
 var CRE = require('./credits.js'); // C4b-1 (D-167): credits (1 Compare = 1 credit), logic tested in Node with a fake Worker
 var CUI = require('./creditsui.js'); // C4b-1: the credit chip, the code panel and the one-time Turnstile check
 var INSTALLER = require('./installer.js'); // D-215: the app installs its own update (logic tested in Node; the native part is android-src/InstallerPlugin.java)
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.45';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.46';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -35,7 +36,7 @@ try { SRX.start(); } catch (_) { /* the built-in values stay */ }
 var SUN = SmartSetuUpdateNotice.make({ version: VERSION, storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(), getText: function (u, ms) { return Promise.resolve(CapacitorHttp.get({ url: u, headers: { Accept: 'application/json' }, responseType: 'text', connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('HTTP ' + (r && r.status)); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }); } }); // D-193: the update notice (data only, from smartsetu.in/app-config/app.json); any problem = no dialog
 var updLock = false; // R4 (D-227): true while the Update required screen is up; a search does nothing then
 var lastStores = null; // S23-6c: state, stage and seconds of every store of the last normal Compare (for the owner-only report)
-var STORE_MS = 20000, GATE_MS = 50000, MAX_TABS = 2; // S23-6c time cap, S23-13 (D-158) values (NOT measured on the phone): a store gets 20 s, no new store tab and no extra try after 50 s (30 s skipped Myntra, Ajio, Meesho, Croma in the 2nd Full Test); at most MAX_TABS hidden pages open at once (V-599: the plugin supports several)
+var STORE_MS = 20000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4; // R5 (D-230) values, NOT measured on a phone: a store read gets 20 s; NO store is skipped any more; a failed store gets ONE strong retry that starts as soon as its first read fails (at most 45 s, not started when less than 10 s of the 120 s are left, never past 120 s); 4 hidden pages at once (3 if a phone struggles)
 function storesDiag() { try { return lastStores ? ' | STORES ' + JSON.stringify(lastStores) : ' | STORES none yet'; } catch (e) { return ''; } }
 function aiDiag() { // one plain line for the owner-only store test report (devtest.js)
   try { return (aiLast ? JSON.stringify({ last: aiLast, state: AIX.state() }) : (AIX.on() ? 'no AI check ran yet (do a normal Compare first)' : 'AI is off (this build has no Worker address)')) + storesDiag(); } catch (e) { return 'unreadable'; }
@@ -263,7 +264,6 @@ async function startRun(q, only) {
   var tabs = null, tabs2 = null, out = null, pl = plan(q, only), extra = !!only;
   var fbPrio = {}; try { var rkk = M.rank(q, R.STORES); Object.keys(rkk).forEach(function (k) { fbPrio[k] = rkk[k] === 1 ? 3 : 0; }); } catch (_) { fbPrio = {}; } // S23-11 (D-155): a fetch store that does not usually sell this search gets its fallback tab after the likely stores
   var fr = SmartSetuFetchRead.make(NF.makeFetch(CapacitorHttp, C.desktopUa(navigator.userAgent)), SmartSetuSnapDoc.snapFromHtml);
-  function late() { return Date.now() - live.t0 > GATE_MS; }
   var slots = R.makeSlots(MAX_TABS); // S23-13 (D-158): one pool of hidden pages for the whole search (first pass, Myntra and Croma, deferred stores)
   try {
     if (!extra) { // C4b-1 (D-167): one credit per Compare, before anything starts. "Also check other stores" (only) is part of the same search and costs nothing.
@@ -290,18 +290,23 @@ async function startRun(q, only) {
         if (aq) { q = aq; live.q = aq; live.aiSearch = aiR.search; aiLabels = { isA: AIX.isAFor(aiR.search), isP: AIX.isPFor(aiR.search) }; } // S23-5: the first draw already asks the engine which cards it could not confirm (aiInfo.unsure); labels of the same phrase from memory apply at once
       }
     }
-    function opts(enabled) { return { query: q, enabled: enabled, foreground: false, rereads: 2, rereadMs: 2500, collect: smartsetuCollect, onUpdate: function (r) { if (gen !== runGen) return; updateProgress(r); adopt([r]); if (r.snapshot) liveRender(); }, slots: slots, fallbackPrio: fbPrio, perStoreMs: STORE_MS, deadlineAt: live.t0 + GATE_MS, retryTimeouts: false }; }
+    // R5 (D-230): a store whose first read failed gets ONE strong retry at once, on a free page, beside the other stores; its row says Trying once more until the retry answers. No store is skipped.
+    var retries = RT.makeRetries({ slots: slots, now: Date.now, t0: live.t0, hardMs: HARD_MS, retryMs: RETRY_MS, minMs: MIN_RETRY_MS, skip: ['Myntra', 'Croma'], storeOf: storeOf, cancelled: function () { return gen !== runGen; },
+      readSlow: async function (st, cap) { tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent)); return await capRead(st, W.slowRead(tabs2, st, q, smartsetuCollect, { totalMs: cap }), cap); },
+      readRescue: async function (st, cap) { tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent)); return await capRead(st, W.rescueRead(tabs2, st, q, {}), cap); },
+      onWait: function (first) { updateProgress({ store: first.store, key: first.key, state: 'retrying' }); },
+      onFinal: function (res) { updateProgress(res); adopt([res]); if (res.snapshot) liveRender(); } });
+    function adoptSettled(runs) { adopt((runs || []).filter(function (r) { return !retries.pending(r.store); })); } // a store that waits for its retry is not drawn as failed first
+    function opts(enabled) { return { query: q, enabled: enabled, foreground: false, rereads: 2, rereadMs: 2500, collect: smartsetuCollect, onUpdate: function (r) { if (gen !== runGen) return; if (retries.schedule(r)) return; updateProgress(r); adopt([r]); if (r.snapshot) liveRender(); }, slots: slots, fallbackPrio: fbPrio, perStoreMs: STORE_MS, retryTimeouts: false }; }
     var pass1 = Object.assign({}, pl.enabled); pass1.Myntra = false; pass1.Croma = false; var ord = M.order(q, R.STORES, pl.enabled, SmartSetuFetchRead.STORES_OK, ['myntra', 'croma']); ord.defer.forEach(function (l) { pass1[l] = false; }); /* S23-10e (D-150): tab stores that do not usually sell this kind of product wait until the likely stores are done; none is dropped */ // S20b: Myntra is read on its own after the others (card rescue, below), it does not hold up the rest
     var o1 = opts(pass1); o1.fetchFirst = SmartSetuFetchRead.STORES_OK; o1.fetchRead = fr; o1.fetchMs = 9000; o1.fetchDiag = function (s) { return fr.last && fr.last[s.key] ? JSON.parse(JSON.stringify(fr.last[s.key])) : null; };
     // S23-13 (D-158): Myntra and Croma start at once on their own slot with their own page identity (they were read last and the time gate skipped them: 11 of 11 and 4 of 11 in the 2nd Full Test). Results are kept here and put into out after the other stages.
     var hiRuns = [];
-    function skipRun(label) { var st = storeOf(label); return { store: st.label, key: st.key, state: 'skipped', stage: 'waiting', ms: 0 }; }
     /* S23-23 (D-166): one read of Myntra, Croma or a retry never holds the whole search longer than HI_CAP_MS (the Full Test of 27 Nov 2026 had Myntra at 70 s and 224.8 s with 0 results and 7 stores skipped). Over the limit the store counts as timed out, the other stores show their rows. The value is NOT measured on a phone. */
     var HI_CAP_MS = 45000;
-    function capRead(st, p) { var t, lim = new Promise(function (res) { t = setTimeout(function () { res({ store: st.label, key: st.key, state: 'timeout', stage: 'reading', ms: HI_CAP_MS, capped: true }); }, HI_CAP_MS); }); return Promise.race([p, lim]).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; }); }
+    function capRead(st, p, ms) { var t, lim = new Promise(function (res) { t = setTimeout(function () { res({ store: st.label, key: st.key, state: 'timeout', stage: 'reading', ms: ms || HI_CAP_MS, capped: true }); }, ms || HI_CAP_MS); }); return Promise.race([p, lim]).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; }); }
     async function stepMyntra() {
       if (!pl.enabled.Myntra) return;
-      if (late()) { var ms0 = skipRun('Myntra'); hiRuns.push(ms0); updateProgress(ms0); adopt([ms0]); return; }
       tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent));
       var mr = await capRead(storeOf('Myntra'), W.rescueRead(tabs2, storeOf('Myntra'), q, {}));
       if (gen !== runGen) return;
@@ -309,7 +314,6 @@ async function startRun(q, only) {
     }
     async function stepCroma() {
       if (!pl.enabled.Croma) return;
-      if (late()) { var cs0 = skipRun('Croma'); hiRuns.push(cs0); updateProgress(cs0); adopt([cs0]); return; }
       tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent)); // S21e: Croma needs a pincode before it shows products; the app types a fixed one (owner: the listing does not change), see W.pincodeSet
       var cr = await capRead(storeOf('Croma'), W.pinRead(tabs2, storeOf('Croma'), q, W.CROMA_PIN, {}));
       if (gen !== runGen) return;
@@ -320,52 +324,19 @@ async function startRun(q, only) {
     tabs = mkTabs();
     out = await runStores(tabs, o1);
     if (gen !== runGen) return;
-    adopt(out.runs);
-    if (ord.defer.length) { // S23-10e: the deferred tab stores, same kind of tab as the first pass (no desktop user agent)
-      if (late()) { ord.defer.forEach(function (l) { var r0 = skipRun(l); W.mergeRuns(out, { runs: [r0] }); r0.retried = false; updateProgress(r0); adopt([r0]); }); }
-      else {
-        say('Checking ' + ord.defer.join(', ') + '...');
-        var tabs3 = mkTabs();
-        var rdf = await runStores(tabs3, opts(W.enabledOnly(R.STORES, ord.defer)));
-        if (gen !== runGen) return;
-        W.mergeRuns(out, rdf); ord.defer.forEach(function (l) { var rr0 = out.runs.filter(function (x) { return x.store === l; })[0]; if (rr0) rr0.retried = false; });
-        adopt(out.runs); liveRender();
-      }
+    adoptSettled(out.runs);
+    if (ord.defer.length) { // S23-10e: the deferred tab stores, same kind of tab as the first pass (no desktop user agent). R5 (D-230): they are always read, no time gate
+      say('Checking ' + ord.defer.join(', ') + '...');
+      var tabs3 = mkTabs();
+      var rdf = await runStores(tabs3, opts(W.enabledOnly(R.STORES, ord.defer)));
+      if (gen !== runGen) return;
+      W.mergeRuns(out, rdf); ord.defer.forEach(function (l) { var rr0 = out.runs.filter(function (x) { return x.store === l; })[0]; if (rr0) rr0.retried = false; });
+      adoptSettled(out.runs); liveRender();
     }
     await hiDone; if (gen !== runGen) return; // S23-13: Myntra and Croma ran beside the other stages
-    if (hiRuns.length) { W.mergeRuns(out, { runs: hiRuns }); hiRuns.forEach(function (r) { if (r.state === 'skipped') r.retried = false; }); }
-    var notMyntra = function (l) { return l !== 'Myntra' && l !== 'Croma'; };
-    var bad = late() ? [] : W.failingLabels(out.runs).filter(notMyntra); // S23-6c: no second try after the time gate
-    if (bad.length) {
-      say('Checking ' + bad.join(', ') + ' again...');
-      retry = true;
-      tabs2 = mkTabs(C.desktopUa(navigator.userAgent));
-      var rb = await runStores(tabs2, opts(W.enabledOnly(R.STORES, bad)));
-      if (gen !== runGen) return;
-      W.mergeRuns(out, rb);
-      retry = false; adopt(out.runs); liveRender();
-    }
-    var slowL = late() ? [] : W.timedOutLabels(out.runs); // a store that timed out gets one more try with a long wait and scrolling (every store, D-073)
-    if (slowL.length) {
-      tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent));
-      for (var sl = 0; sl < slowL.length; sl++) {
-        say('Still checking ' + slowL[sl] + '...');
-        var sr = await capRead(storeOf(slowL[sl]), W.slowRead(tabs2, storeOf(slowL[sl]), q, smartsetuCollect, {}));
-        if (gen !== runGen) return;
-        W.mergeRuns(out, { runs: [sr] }); updateProgress(sr); adopt([sr]); liveRender();
-      }
-    }
-    var empty = W.failingLabels(out.runs).filter(notMyntra); // a store that is still empty gets a card rescue read (every store, D-073)
-    if (late()) empty = []; // the run has already taken long: show what is there instead of more tries
-    if (empty.length) {
-      tabs2 = tabs2 || mkTabs(C.desktopUa(navigator.userAgent));
-      for (var em = 0; em < empty.length; em++) {
-        say('Still checking ' + empty[em] + '...');
-        var rr = await capRead(storeOf(empty[em]), W.rescueRead(tabs2, storeOf(empty[em]), q, {}));
-        if (gen !== runGen) return;
-        if (rr.state === 'ok') { W.mergeRuns(out, { runs: [rr] }); updateProgress(rr); adopt([rr]); }
-      }
-    }
+    if (hiRuns.length) W.mergeRuns(out, { runs: hiRuns });
+    await retries.drain(); if (gen !== runGen) return; // R5 (D-230): the retries ran beside everything above; wait for the last answer. A store is never skipped.
+    if (retries.finals().length) { W.mergeRuns(out, { runs: retries.finals() }); retries.finals().forEach(function (f) { f.retried = !!f.reread; }); } // mergeRuns marks every merged run as tried twice: only a store that really had its retry read keeps the label
     if (live.timer) { clearTimeout(live.timer); live.timer = 0; }
     if (!extra) { try { SRX.noteRuns(out.runs); } catch (_) { /* optional */ } try { lastStores = (out.runs || []).map(function (r) { return { s: r.store, st: r.state, g: r.stage || null, ms: r.ms || 0, at: r.doneAt || null, fb: r.fetchFallback || null, ft: r.fetchTries || null, fd: r.fetchDiag || null, fd1: r.fetchDiag1 || null, via: r.via || null, nr: r.noResults ? 1 : null, n: r.cards == null ? null : r.cards }; }); } catch (_) { lastStores = null; } }
     var fin = buildNow(out.seenAt);

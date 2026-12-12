@@ -11,7 +11,7 @@ var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.pa
 var hsrc = rd('../credits-worker/handler.mjs'), schema = rd('../credits-worker/schema.sql'), crs = rd('src/credits.js'), cui = rd('src/creditsui.js');
 
 // ---- source checks ----
-ck('H1 version 0.10.45 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.45'/.test(app) && pkg.version === '0.10.45' && lock.version === '0.10.45' && lock.packages[''].version === '0.10.45');
+ck('H1 version 0.10.46 in app.js, package.json and both places of the lock', /VERSION = '0\.10\.46'/.test(app) && pkg.version === '0.10.46' && lock.version === '0.10.46' && lock.packages[''].version === '0.10.46');
 ck('H2 the Worker route /phone exists, is read only (no INSERT, UPDATE, DELETE inside doPhone) and keeps only keyed hashes', /path === '\/phone'/.test(hsrc) && (function () { var a = hsrc.indexOf('async function doPhone'), b = hsrc.indexOf('async function doLink'); var body = hsrc.slice(a, b); return a > 0 && b > a && !/INSERT|UPDATE|DELETE|\.run\(/i.test(body) && /hmacHex\(env\.TICKET_SECRET, 'aid:'/.test(body) && !/bind\([^)]*\bb\.aid\b/.test(body); })());
 ck('H3 the app asks /phone only from refreshBalance when there is no account, and never stores the answer', /if \(on\(\) && !a\) return peek\(\);/.test(crs) && !/set\(KEY\.[a-z]+, String\(r\.data\.balance|set\(KEY\.bal, String\(peekBal/.test(crs) && /call\('\/phone', \{ aid: ah, v: ver \}\)/.test(crs));
 ck('H4 no free-trial number is written in the app: the chip number comes from the Worker (D-214)', !/TRIAL_SHOWN/.test(cui) && !/\b\d+ free\b/.test(cui + crs + rd('www/index.html')));

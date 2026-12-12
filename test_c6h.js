@@ -6,10 +6,10 @@ var pass = 0, fail = 0;
 function ck(n, c, d) { if (c) pass++; else { fail++; console.log('FAIL ' + n + ' ' + JSON.stringify(d === undefined ? '' : d)); } }
 var rd = function (p) { return fs.readFileSync(path.join(__dirname, p), 'utf8'); };
 var app = rd('src/app.js'), pkg = JSON.parse(rd('package.json')), lock = JSON.parse(rd('package-lock.json'));
-var V = '0.10.45';
+var V = '0.10.46';
 
 // ---- source checks ----
-ck('S1 version 0.10.45 in app.js, package.json and both places of the lock', app.indexOf("VERSION = '" + V + "'") >= 0 && pkg.version === V && lock.version === V && lock.packages[''].version === V);
+ck('S1 version 0.10.46 in app.js, package.json and both places of the lock', app.indexOf("VERSION = '" + V + "'") >= 0 && pkg.version === V && lock.version === V && lock.packages[''].version === V);
 var pv = pkg.dependencies['@capacitor/app'], le = lock.packages['node_modules/@capacitor/app'];
 ck('S2 the App plugin is a pinned 8.x dependency, the same in the lock, with an integrity hash and in the root of the lock', /^8\.\d+\.\d+/.test(String(pv)) && String(pv).split('.').length === 3 && le && le.version === pv && /^sha512-/.test(String(le.integrity)) && lock.packages[''].dependencies['@capacitor/app'] === pv, [pv, le && le.version]);
 ck('S3 app.js imports the App plugin', app.indexOf("import { App as CapApp } from '@capacitor/app';") >= 0);

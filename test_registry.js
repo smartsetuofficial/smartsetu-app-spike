@@ -17,12 +17,12 @@ function rd(f) { return fs.readFileSync(path.join(CODE, f), 'utf8'); }
 // 1. the registry is valid and has the 9 stores in the known order
 ok(BR.validate(R).length === 0, 'registry valid: ' + BR.validate(R).join('; '));
 ok(R.map(function (s) { return s.key; }).join() === REG_ST.map(function (s) { return s.key; }).join(), 'every registry store is in the run order, in the registry order');
-ok(R.filter(function (s) { return s.group === 'general'; }).map(function (s) { return s.key; }).join() === 'amazon,flipkart,meesho,tatacliq,snapdeal', 'general group = amazon, flipkart, meesho, tatacliq, snapdeal');
+ok(['amazon', 'flipkart'].every(function (k) { return R.filter(function (s) { return s.group === 'general'; }).map(function (s) { return s.key; }).indexOf(k) >= 0; }), 'the general group (ON by default) holds Amazon and Flipkart (G1: the rest of the group is a registry choice, not a typed list)');
 
 // 2. every generated file equals what the registry makes
 var gen = BR.generate(false);
 Object.keys(gen).forEach(function (f) { ok(gen[f] === rd(f), f + ' matches the registry (run: node code\\build_registry.js)'); });
-ok(Object.keys(gen).length === 14 && gen['extension/killswitch.json'] !== undefined && gen['probe-v2.2/runner.js'] !== undefined, '14 generated files (R2 adds extension/storemap.js, G1 adds extension/killswitch.json, G2 adds the probe list, the 2 site lists and the state table in 12)');
+ok(Object.keys(gen).length === 15 && gen['extension/killswitch.json'] !== undefined && gen['probe-v2.2/runner.js'] !== undefined, '14 generated files (R2 adds extension/storemap.js, G1 adds extension/killswitch.json, G2 adds the probe list, the 2 site lists and the state table in 12, R6 adds the probe manifest)');
 
 // 3. app and extension copies are identical
 ['runner_core.js', 'view.js'].forEach(function (n) { ok(rd('app-spike/www/' + n) === rd('extension/' + n), n + ': app and extension copy identical'); });
