@@ -22,7 +22,7 @@ var INSTALLER = require('./installer.js'); // D-215: the app installs its own up
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.46';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.47';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -36,7 +36,7 @@ try { SRX.start(); } catch (_) { /* the built-in values stay */ }
 var SUN = SmartSetuUpdateNotice.make({ version: VERSION, storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(), getText: function (u, ms) { return Promise.resolve(CapacitorHttp.get({ url: u, headers: { Accept: 'application/json' }, responseType: 'text', connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('HTTP ' + (r && r.status)); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }); } }); // D-193: the update notice (data only, from smartsetu.in/app-config/app.json); any problem = no dialog
 var updLock = false; // R4 (D-227): true while the Update required screen is up; a search does nothing then
 var lastStores = null; // S23-6c: state, stage and seconds of every store of the last normal Compare (for the owner-only report)
-var STORE_MS = 20000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4; // R5 (D-230) values, NOT measured on a phone: a store read gets 20 s; NO store is skipped any more; a failed store gets ONE strong retry that starts as soon as its first read fails (at most 45 s, not started when less than 10 s of the 120 s are left, never past 120 s); 4 hidden pages at once (3 if a phone struggles)
+var STORE_MS = 35000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4; // R5 (D-230) values, NOT measured on a phone: a store read gets 20 s; NO store is skipped any more; a failed store gets ONE strong retry that starts as soon as its first read fails (at most 45 s, not started when less than 10 s of the 120 s are left, never past 120 s); 4 hidden pages at once (3 if a phone struggles)
 function storesDiag() { try { return lastStores ? ' | STORES ' + JSON.stringify(lastStores) : ' | STORES none yet'; } catch (e) { return ''; } }
 function aiDiag() { // one plain line for the owner-only store test report (devtest.js)
   try { return (aiLast ? JSON.stringify({ last: aiLast, state: AIX.state() }) : (AIX.on() ? 'no AI check ran yet (do a normal Compare first)' : 'AI is off (this build has no Worker address)')) + storesDiag(); } catch (e) { return 'unreadable'; }

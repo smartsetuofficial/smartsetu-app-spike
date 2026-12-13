@@ -66,11 +66,11 @@ R.runAll(api, { query: 'x', collect: function () {}, enabled: {}, deadlineAt: Da
 
 function wiring() {
   var app = fs.readFileSync(path.join(__dirname, 'src', 'app.js'), 'utf8');
-  ck('5a time values in one line (R5, D-230): 20 s per store read, 120 s hard stop for retries, 45 s per retry, 10 s minimum, 4 slots, no deadline in the runner options', /STORE_MS = 20000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4/.test(app) && /perStoreMs: STORE_MS/.test(app) && !/deadlineAt/.test(app), 0);
+  ck('5a time values in one line (R5, D-230): 35 s per store read (R8, D-238: was 20), 120 s hard stop for retries, 45 s per retry, 10 s minimum, 4 slots, no deadline in the runner options', /STORE_MS = 35000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4/.test(app) && /perStoreMs: STORE_MS/.test(app) && !/deadlineAt/.test(app), 0);
   ck('5b the old 100 s late gate and the 50 s store budget are gone', !/> 100000/.test(app) && !/perStoreMs: 50000/.test(app), 0);
   ck('5c nothing is gated by a clock any more: no late(), no skipRun; the retry hard stop lives in retries.js', !/late\(\)|skipRun|GATE_MS/.test(app) && /hardMs: HARD_MS/.test(app) && /minMs: MIN_RETRY_MS/.test(app), 0);
   ck('5d report line has every store (state, stage, seconds, fallback)', /lastStores = \(out\.runs/.test(app) && /STORES /.test(app) && /storesDiag\(\)/.test(app), 0);
-  ck('5e version 0.10.46', /VERSION = '0\.10\.46'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.46', 0);
+  ck('5e version 0.10.47', /VERSION = '0\.10\.47'/.test(app) && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version === '0.10.47', 0);
   ck('5f paintRelevance passes the close count', /U\.closeByStore\(res\)/.test(app) && /U\.relevanceLine\(rel\[run\.key\], cls\[run\.key\] \|\| 0\)/.test(app), 0);
   console.log('test_s23_6c: ' + pass + ' pass, ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 }

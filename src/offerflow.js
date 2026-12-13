@@ -90,6 +90,9 @@ function make(deps) {
         if (!res.possible.some(function (p) { return p.text === text; })) res.possible.push({ text: text, amountPaise: n.possibleSavingPaise, bank: n.type === 'bank' && inf.banks.length ? inf.banks.join('/') : null });
       } else if (n.reason === 'amount_not_stated' && (n.type === 'bank' || n.type === 'coupon' || n.type === 'other')) res.available = true;
     });
+    // R8 (D-238): a general "some banks" line is dropped when another bank line states the same amount (it was the same offer twice)
+    var seenGen = {}, isGen = function (t) { return /^Bank offer \(some banks/.test(t); };
+    res.possible = res.possible.filter(function (p, i, a) { if (!isGen(p.text)) return true; if (a.some(function (o, j) { return j !== i && o.amountPaise === p.amountPaise && /^Bank offer/.test(o.text) && !isGen(o.text); })) return false; if (seenGen[p.amountPaise]) return false; seenGen[p.amountPaise] = 1; return true; });
     res.possible.sort(function (a, b) { return b.amountPaise - a.amountPaise; });
     res.possible = res.possible.slice(0, 2);
     if (res.after) res.possible = res.possible.filter(function (p) { return p.amountPaise > res.after.discountPaise || !p.bank || p.bank.split('/').indexOf(res.after.bank) < 0; });

@@ -431,6 +431,7 @@ async function scrollPage() {
   } catch (e) {}
   return steps;
 }
+function cardsHaveLink(snap) { var c = snap && snap.cards; if (!Array.isArray(c) || !c.length) return false; var rx = /<a\b[^>]*\bhref\s*=\s*["']\s*(?!#|javascript:|["'])[^"']+/i, pu = String(snap.url || '').split('#')[0]; for (var i = 0; i < c.length; i++) { var h = c[i] && c[i].html, l = c[i] && c[i].link; if (typeof h !== 'string' || rx.test(h) || (typeof l === 'string' && l !== '' && l.split('#')[0] !== pu)) return true; } return false; } // R8 (D-238), same rule as runner_core hasLink. a card counts as a link if its html has a real href, or its own link is not the search page itself; a card without an html text is unknown = kept as before
 // Third try for a store that timed out (any store, D-073): one page, long wait, scroll, then the same collect function as the first read. Never throws. Returns a run (runner_core shape) with slow: true.
 async function slowRead(wt, store, query, collect, o) {
   o = o || {};
@@ -452,7 +453,7 @@ async function slowRead(wt, store, query, collect, o) {
       at('reading');
       var r2 = await wt.scripting.executeScript({ target: { tabId: id }, func: collect, args: [query] }), snap = r2 && r2[0] && r2[0].result;
       if (!snap || !Array.isArray(snap.cards)) return base('no_data', { scroll: sc });
-      return base(snap.cards.length ? 'ok' : 'no_cards', { cards: snap.cards.length, snapshot: snap, scroll: sc });
+      return base(snap.cards.length && cardsHaveLink(snap) ? 'ok' : 'no_cards', { cards: snap.cards.length, snapshot: snap, scroll: sc }); // R8 (D-238): cards without any link (a filter box) are not a result
     } catch (e) { return base('error', { error: String((e && e.message) || e), stage: stage }); }
   })();
   var res = await Promise.race([work, guard]);

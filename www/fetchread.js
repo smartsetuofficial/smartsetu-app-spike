@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   // Proven readable without a tab in the owner's Chrome (V-195, query iphone 17pro). Meesho, Tata CLiQ, Croma, Myntra, Ajio gave 0 cards and stay on tabs.
-  var STORES_OK = ['amazon', 'flipkart', 'nykaa', 'reliancedigital'];
+  var STORES_OK = ['amazon', 'flipkart', 'nykaa', 'reliancedigital', 'snapdeal', 'firstcry']; // R8 (D-238): Snapdeal (21 cards, 0.7 s) and FirstCry (15 cards, 2.1 s) read fine without a tab in the 12 Dec 2026 phone report; a failed fetch still falls back to the tab
   // S23-13 (D-158): words a store page uses when a search found nothing (visible text only, any store). Used ONLY for a fetched page with 0 cards.
   var NO_RES = /\bno results?\b|\bno (?:products?|items?|matches|listings?) (?:found|available|matched)|did(?: not|n't) match any|(?:could not|couldn't|can't|cannot|unable to) find (?:any|a match)|\b0 results?\b|nothing (?:found|matched)/i;
   var NO_RES_URL = /no[-_]?search[-_]?results|no[-_]?results/i;

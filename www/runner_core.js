@@ -21,6 +21,8 @@
     { key: 'firstcry', label: 'FirstCry', url: function (q) { return 'https://www.firstcry.com/search?q=' + encodeURIComponent(q); } }
   ];
   // REGISTRY:END runner_stores
+  // R8 (D-238, ALL stores): a read whose cards have no link at all is NOT a result (Snapdeal on the phone: 1 card = the Price filter box, the read stopped as ok and nothing was retried). 0 of 37 saved snapshots have this.
+  function hasLink(snap) { var c = snap && snap.cards; if (!Array.isArray(c) || !c.length) return false; var rx = /<a\b[^>]*\bhref\s*=\s*["']\s*(?!#|javascript:|["'])[^"']+/i, pu = String(snap.url || '').split('#')[0]; for (var i = 0; i < c.length; i++) { var h = c[i] && c[i].html, l = c[i] && c[i].link; if (typeof h !== 'string' || rx.test(h) || (typeof l === 'string' && l !== '' && l.split('#')[0] !== pu)) return true; } return false; } // a card counts as a link if its html has a real href, or its own link is not the search page itself; a card without an html text is unknown = kept as before
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function waitLoad(api, tabId, ms) {
@@ -71,14 +73,14 @@
       for (;;) { // S12-8 (D-073, all stores): a list that is empty or unreadable is read again in the same tab (o.rereads times, o.rereadMs apart), so a page that draws late is not reported as empty
         var res = await api.scripting.executeScript({ target: { tabId: tab.id }, func: o.collect, args: [query] });
         snap = res && res[0] && res[0].result; tries++;
-        if ((snap && Array.isArray(snap.cards) && snap.cards.length) || tries >= maxTries) break;
+        if ((snap && Array.isArray(snap.cards) && snap.cards.length && hasLink(snap)) || tries >= maxTries) break;
         if (o.rereads > 0 && o.stopOnNoResults !== false) { // S23-17 (D-162, ALL stores): an empty list whose page SAYS no results is not read again (Tata CLiQ and Croma burned 18 s on it)
           try { var pi = await Promise.race([api.scripting.executeScript({ target: { tabId: tab.id }, func: pageInfo, args: NR_EXTRA.length ? [NR_EXTRA] : [] }), new Promise(function (res) { setTimeout(function () { res(null); }, o.pageInfoMs == null ? 2500 : o.pageInfoMs); })]); pi = pi && pi[0] && pi[0].result; if (pi && pi.nr === true) { said = pi; break; } } catch (_) { /* keep reading */ }
         }
         setStage(ctx, 'settling'); await sleep(o.rereadMs == null ? 2500 : o.rereadMs); setStage(ctx, 'reading');
       }
       var extra = tries > 1 ? { rereads: tries - 1 } : {};
-      if (!(snap && Array.isArray(snap.cards) && snap.cards.length) && o.rereads > 0) { // still empty: ask the page only for its state (no text, no links), so the cause can be seen
+      if (!(snap && Array.isArray(snap.cards) && snap.cards.length && hasLink(snap)) && o.rereads > 0) { // still empty: ask the page only for its state (no text, no links), so the cause can be seen
         try {
           var dg = said;
           if (!dg) { dg = await Promise.race([api.scripting.executeScript({ target: { tabId: tab.id }, func: pageInfo, args: NR_EXTRA.length ? [NR_EXTRA] : [] }), new Promise(function (res) { setTimeout(function () { res(null); }, o.pageInfoMs == null ? 2500 : o.pageInfoMs); })]); dg = dg && dg[0] && dg[0].result; }
@@ -86,8 +88,9 @@
         } catch (_) {}
       }
       if (!snap || !Array.isArray(snap.cards)) return Object.assign({ store: store.label, key: store.key, state: 'no_data', ms: ms() }, extra);
+      var noLink = snap.cards.length > 0 && !hasLink(snap) ? { noLink: true } : {}; // R8 (D-238)
       var nrTab = !snap.cards.length && extra.diag && extra.diag.nr === true ? { noResults: true, nrWhy: 'tab text' } : {}; // S23-17 (D-162): the page itself said so
-      return Object.assign({ store: store.label, key: store.key, state: snap.cards.length ? 'ok' : 'no_cards', cards: snap.cards.length, snapshot: snap, ms: ms() }, extra, nrTab);
+      return Object.assign({ store: store.label, key: store.key, state: snap.cards.length && hasLink(snap) ? 'ok' : 'no_cards', cards: snap.cards.length, snapshot: snap, ms: ms() }, extra, nrTab, noLink);
     } catch (e) {
       return { store: store.label, key: store.key, state: 'error', error: String((e && e.message) || e), stage: ctx.stage, ms: ms() };
     } finally {
@@ -155,7 +158,7 @@
         var timer = null, ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var guard = new Promise(function (res) { timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (_) {} } res({ fail: 'timeout' }); }, fetchMs); });
         var work = Promise.resolve().then(function () { return o.fetchRead(store, query, ctl ? ctl.signal : undefined); })
-          .then(function (snap) { return (snap && Array.isArray(snap.cards) && snap.cards.length) ? { snap: snap } : { fail: 'no_cards' }; }, function () { return { fail: 'error' }; });
+          .then(function (snap) { return (snap && Array.isArray(snap.cards) && snap.cards.length && hasLink(snap)) ? { snap: snap } : { fail: 'no_cards' }; }, function () { return { fail: 'error' }; });
         return Promise.race([work, guard]).then(function (w) { clearTimeout(timer); return w; });
       }
       function diag() { try { return (typeof o.fetchDiag === 'function') ? (o.fetchDiag(store) || null) : null; } catch (_) { return null; } }
