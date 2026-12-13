@@ -39,7 +39,7 @@ var store = R.STORES.filter(function (s) { return s.key === 'snapdeal'; })[0];
   // 5 files
   var app = read('src/app.js'), fr = read('../extension/fetchread.js');
   ck('5a STORE_MS 35000 and the rest of the R5 values the same', /STORE_MS = 35000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4/.test(app));
-  ck('5b fetch first list has snapdeal and firstcry', /var STORES_OK = \['amazon', 'flipkart', 'nykaa', 'reliancedigital', 'snapdeal', 'firstcry'\]/.test(fr));
+  ck('5b fetch first list has snapdeal, firstcry and tira', /var STORES_OK = \['amazon', 'flipkart', 'nykaa', 'reliancedigital', 'snapdeal', 'firstcry', 'tira'\]/.test(fr));
   ck('5c app and extension copies of runner_core and fetchread are the same', read('www/runner_core.js') === read('../extension/runner_core.js') && read('www/fetchread.js') === fr);
   ck('5d webtabs slowRead uses the same rule', /cardsHaveLink\(snap\) \? 'ok' : 'no_cards'/.test(read('src/webtabs.js')));
   // 6 offer line: a general "some banks" line is dropped when another line has the same amount (real Tata lines of the 12 Dec report, Deutsche Bank is not in the bank list)
