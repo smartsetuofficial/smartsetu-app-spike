@@ -18,7 +18,11 @@
     { key: 'purplle', label: 'Purplle', url: function (q) { return 'https://www.purplle.com/search?q=' + encodeURIComponent(q); } },
     { key: 'snapdeal', label: 'Snapdeal', url: function (q) { return 'https://www.snapdeal.com/search?keyword=' + encodeURIComponent(q) + '&sort=rlvncy'; } },
     { key: 'tira', label: 'Tira', url: function (q) { return 'https://www.tirabeauty.com/products?q=' + encodeURIComponent(q); } },
-    { key: 'firstcry', label: 'FirstCry', url: function (q) { return 'https://www.firstcry.com/search?q=' + encodeURIComponent(q); } }
+    { key: 'firstcry', label: 'FirstCry', url: function (q) { return 'https://www.firstcry.com/search?q=' + encodeURIComponent(q); } },
+    { key: 'ikea', label: 'IKEA', url: function (q) { return 'https://www.ikea.com/in/en/search/?q=' + encodeURIComponent(q); } },
+    { key: 'shopsy', label: 'Shopsy', url: function (q) { return 'https://www.shopsy.in/search?q=' + encodeURIComponent(q); } },
+    { key: 'decathlon', label: 'Decathlon', url: function (q) { return 'https://www.decathlon.in/search?query=' + encodeURIComponent(q); } },
+    { key: 'pepperfry', label: 'Pepperfry', url: function (q) { return 'https://www.pepperfry.com/site_product/search?q=' + encodeURIComponent(q); } }
   ];
   // REGISTRY:END runner_stores
   // R8 (D-238, ALL stores): a read whose cards have no link at all is NOT a result (Snapdeal on the phone: 1 card = the Price filter box, the read stopped as ok and nothing was retried). 0 of 37 saved snapshots have this.
@@ -55,6 +59,37 @@
     var words = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP_TAB[w]; }), low = t.toLowerCase();
     if (!words.length || words.some(function (w) { return low.indexOf(w) >= 0; })) return false;
     return HOME_TITLE_TAB.test(t);
+  }
+  // P1 (D-251, ALL stores, any query): a plain-request page is a result only when it answers THIS search. Tira (0.10.48 phone report V-914) answered a lipstick search with 9 cards of its default list
+  // (body wash, hair dryer, face cream): cards and a link were enough, so no tab read followed. Rule: when the cards have readable text, at least ONE significant search word (3+ letters, with a letter,
+  // not a stop word; plural s ignored; case, spaces and dashes ignored) must be in the page title or in the text of some card; otherwise the page is off topic and the store goes to the tab read.
+  // Nothing readable (no card text, no usable word) = cannot judge = accepted as before. A wrong reject costs one tab read (time), never a wrong answer. o.fetchTopicGuard === false switches it off.
+  var GENERIC_TAB = { men: 1, mens: 1, man: 1, women: 1, womens: 1, woman: 1, ladies: 1, lady: 1, girls: 1, girl: 1, boys: 1, boy: 1, kids: 1, kid: 1, unisex: 1, red: 1, black: 1, white: 1, blue: 1, green: 1, pink: 1, yellow: 1, grey: 1, gray: 1, brown: 1, purple: 1, orange: 1, beige: 1, maroon: 1, navy: 1, gold: 1, silver: 1, new: 1, latest: 1, pack: 1, combo: 1, set: 1, small: 1, large: 1, big: 1, mini: 1 };
+  function squashTxt(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  function cardTxt(c) {
+    var h = c && c.html; if (typeof h !== 'string') return '';
+    var t = h.replace(/<[^>]*>/g, ' '), a = [];
+    h.replace(/\b(?:title|alt|aria-label)\s*=\s*"([^"]*)"/gi, function (m, v) { a.push(v); return m; });
+    return t + ' ' + a.join(' ');
+  }
+  function offTopic(snap, query) {
+    var words = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP_TAB[w] && /[a-z]/.test(w); });
+    var core = words.filter(function (w) { return !GENERIC_TAB[w]; }); if (core.length) words = core; // a word that names no product (men, women, kids, a colour, pack) must not make another product's page look right; a search of only such words keeps them
+    if (!words.length || !snap || !Array.isArray(snap.cards)) return false;
+    var texts = snap.cards.map(cardTxt).filter(function (t) { return t.replace(/\s+/g, '') !== ''; });
+    if (!texts.length) return false;
+    var hay = squashTxt(snap.title) + '|' + texts.map(squashTxt).join('|');
+    if (words.some(function (w) { var s = squashTxt(w); if (s.length > 4 && s.charAt(s.length - 1) === 's') s = s.slice(0, -1); return hay.indexOf(s) >= 0; })) return false;
+    return !engineFits(snap, query);
+  }
+  // D-252: before a page is refused, the query engine (when loaded) looks at every card: it knows other names of a product (fridge = refrigerator, earphones = earbuds, joote = shoes). The price cap is not judged here.
+  function engineFits(snap, query) {
+    var E = root.SmartSetu && root.SmartSetu.query;
+    if (!E || typeof E.parse !== 'function' || typeof E.analyse !== 'function') return false;
+    try {
+      var q = E.parse(query); q.maxPrice = null;
+      return snap.cards.some(function (c) { return E.analyse(q, { title: cardTxt(c), link: (c && c.link) || '', priceNum: null }).tier >= 2; });
+    } catch (_) { return false; }
   }
 
   async function runStore(api, store, query, o, ctx) {
@@ -158,14 +193,14 @@
         var timer = null, ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var guard = new Promise(function (res) { timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (_) {} } res({ fail: 'timeout' }); }, fetchMs); });
         var work = Promise.resolve().then(function () { return o.fetchRead(store, query, ctl ? ctl.signal : undefined); })
-          .then(function (snap) { return (snap && Array.isArray(snap.cards) && snap.cards.length && hasLink(snap)) ? { snap: snap } : { fail: 'no_cards' }; }, function () { return { fail: 'error' }; });
+          .then(function (snap) { if (snap && Array.isArray(snap.cards) && snap.cards.length && hasLink(snap)) return (o.fetchTopicGuard !== false && offTopic(snap, query)) ? { fail: 'off_topic' } : { snap: snap }; return { fail: 'no_cards' }; }, function () { return { fail: 'error' }; });
         return Promise.race([work, guard]).then(function (w) { clearTimeout(timer); return w; });
       }
       function diag() { try { return (typeof o.fetchDiag === 'function') ? (o.fetchDiag(store) || null) : null; } catch (_) { return null; } }
       var first = attempt();
       firstFetches.push(first.then(function () {}, function () {}));
       return first.then(function (w) {
-        if (w.snap || w.fail === 'timeout' || o.fetchRetry === false) return w;
+        if (w.snap || w.fail === 'timeout' || w.fail === 'off_topic' || o.fetchRetry === false) return w; // P1: the same page would answer the same again, no second plain try
         if (o.deadlineAt && Date.now() > o.deadlineAt) return w;
         var d1 = diag();
         var wait = Promise.race([Promise.all(firstFetches), new Promise(function (res) { setTimeout(res, o.fetchRetryWaitMs == null ? 2500 : o.fetchRetryWaitMs); })]);
@@ -208,6 +243,6 @@
     };
   }
 
-  var api = { setNrWords: function (a) { NR_EXTRA = Array.isArray(a) ? a.slice() : []; }, STORES: STORES, runAll: runAll, runStore: runStore, waitLoad: waitLoad, budgetFor: budgetFor, emptyPageIsNoResults: emptyPageIsNoResults, makeSlots: makeSlots, homeLike: homeLike, pageInfo: pageInfo };
+  var api = { setNrWords: function (a) { NR_EXTRA = Array.isArray(a) ? a.slice() : []; }, STORES: STORES, runAll: runAll, runStore: runStore, waitLoad: waitLoad, budgetFor: budgetFor, emptyPageIsNoResults: emptyPageIsNoResults, makeSlots: makeSlots, homeLike: homeLike, offTopic: offTopic, pageInfo: pageInfo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SmartSetuRunner = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

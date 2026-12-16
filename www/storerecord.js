@@ -157,20 +157,30 @@
 
     // ---- health memory (report only, never switches a store off): a store that gave 0 cards WITHOUT saying no results, or an error / timeout, in the last runs ----
     function loadH() { try { var t = storage && storage.getItem(KEY_HEALTH); var j = t ? JSON.parse(t) : {}; return isObj(j) ? j : {}; } catch (_) { return {}; } }
+    // P4 (D-258): a store whose page was read (state ok, cards read, not a no-results page) but the parser got no listing, or listings and not one price, counts as a bad read too: the page probably changed. Report only.
+    function pageBad(r) {
+      try {
+        if (!r || r.state !== 'ok' || r.noResults || !r.snapshot || !r.snapshot.cards || !r.snapshot.cards.length || !P || typeof P.parseSearch !== 'function') return null;
+        var ps = P.parseSearch(r.snapshot) || {}, cs = ps.cards || [];
+        // P6 (D-260): every card was a sponsored or ad card (the parser skips those on purpose): the page is read, there is just no own listing, so the reason is named ads_only, not parse_zero
+        if (!cs.length) return ps.skipped && ps.skipped.sponsored_or_ad === r.snapshot.cards.length ? 'ads_only' : 'parse_zero';
+        return cs.some(function (c) { return c && c.priceNow != null && isFinite(c.priceNow) && c.priceNow > 0; }) ? null : 'no_price';
+      } catch (_) { return null; }
+    }
     function noteRuns(runs, queryIsNonsense) {
       if (queryIsNonsense || !Array.isArray(runs)) return;
       var h = loadH();
       runs.forEach(function (r) {
         if (!r || !r.key || r.state === 'off' || r.state === 'skipped') return;
-        var e = h[r.key] || { n: 0, bad: 0, streak: 0 }, bad = (r.state === 'no_cards' && !r.noResults) || r.state === 'error' || r.state === 'timeout' || r.state === 'no_data';
+        var e = h[r.key] || { n: 0, bad: 0, streak: 0 }, why = pageBad(r), bad = (r.state === 'no_cards' && !r.noResults) || r.state === 'error' || r.state === 'timeout' || r.state === 'no_data' || !!why;
         e.n = Math.min(e.n + 1, 20); if (bad) { e.bad = Math.min(e.bad + 1, 20); e.streak++; } else { e.streak = 0; if (e.bad > 0 && r.state === 'ok') e.bad--; }
-        e.last = String(r.state); h[r.key] = e;
+        e.last = String(why || r.state); h[r.key] = e;
       });
       try { if (storage) storage.setItem(KEY_HEALTH, JSON.stringify(h)); } catch (_) { /* optional */ }
     }
     function healthLine() {
       var h = loadH(), sus = Object.keys(h).filter(function (k) { return h[k].streak >= 3; });
-      return sus.length ? 'SUSPECT stores (3 or more bad reads in a row, fix by record or parser): ' + sus.map(function (k) { return k + ' ' + h[k].streak; }).join(', ') : 'no store has 3 bad reads in a row';
+      return sus.length ? 'SUSPECT stores (3 or more bad reads in a row, the page may have changed, fix by record or parser): ' + sus.map(function (k) { return k + ' ' + h[k].streak + (h[k].last ? ' (' + h[k].last + ')' : ''); }).join(', ') : 'no store has 3 bad reads in a row';
     }
     function diagLine() {
       var s = status();

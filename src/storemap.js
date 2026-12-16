@@ -18,7 +18,11 @@ var SELLS = {
   purplle: ['beauty'],
   snapdeal: ['mobile', 'laptop', 'gadget', 'appliance', 'fashion', 'beauty', 'home', 'baby'],
   tira: ['beauty'],
-  firstcry: ['baby', 'fashion']
+  firstcry: ['baby', 'fashion'],
+  ikea: ['home'],
+  shopsy: ['fashion', 'home', 'gadget'],
+  decathlon: ['fashion', 'home'],
+  pepperfry: ['home']
 };
 var ALWAYS = { amazon: 1, flipkart: 1 };
 // REGISTRY:END storemap_sells
