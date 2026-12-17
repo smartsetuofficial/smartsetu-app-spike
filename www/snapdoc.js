@@ -94,7 +94,20 @@
     if (!url) return out;
     var all = [], body = null;
     walk(tree, function (e) { all.push(e); if (e.tag === 'body' && !body) body = e; if (e.tag === 'title' && !out.title) out.title = textOf(e, ' ').slice(0, 120); });
-    var leaves = all.filter(function (e) { return elKids(e).length === 0 && !DROP[e.tag] && priceRe.test(textOf(e, ' ').trim()); });
+    // D-281 (ALL stores, no-tab reader; same rule as the tab reader D-279): a price drawn with an icon (empty span data-icon next to a bare number)
+    // gets the rupee sign only when an aria-label within 4 parents names that same number as RS n.
+    all.forEach(function (i) {
+      if (i.attrs['data-icon'] === undefined || !i.parent || elKids(i).length || textOf(i, ' ').trim()) return;
+      var nx = i.parent.kids[i.parent.kids.indexOf(i) + 1], num = nx && nx.tx !== undefined ? nx.tx.trim() : '';
+      if (!/^\d[\d,]*(\.\d+)?$/.test(num)) return;
+      for (var e = i.parent, n = 0; e && e.tag !== '#root' && n < 4; e = e.parent, n++) {
+        var l = (e.attrs && e.attrs['aria-label']) || '';
+        if ((l.match(/(?:\bRS|\u20B9)\.?\s?\d[\d,]*(?:\.\d+)?/gi) || []).some(function (m) { return m.replace(/^\D+/, '') === num; })) { i.kids.push({ tx: '\u20B9' }); return; }
+      }
+    });
+    // D-281: a price element may hold child elements that are only the rupee sign (own span or icon), e.g. <a><span>\u20B9</span>782.46</a>.
+    function symOnly(k) { return elKids(k).length === 0 && (/^(?:\u20B9|Rs\.?)$/i.test(textOf(k, ' ').trim()) || (k.attrs['data-icon'] !== undefined && !textOf(k, ' ').trim())); }
+    var leaves = all.filter(function (e) { return !DROP[e.tag] && elKids(e).every(symOnly) && priceRe.test(textOf(e, ' ').trim()); });
     function sameSite(a) { var h = a.attrs.href || ''; if (/^\s*javascript/i.test(h)) return false; try { var u = new URL(h, pageUrl); return u.pathname !== '/' && (u.hostname === host || u.hostname === 'www.' + host || u.hostname.endsWith('.' + host)); } catch (_) { return false; } }
     function links(p) { var r = []; walk(p, function (e) { if (e.tag === 'a' && e.attrs.href !== undefined && sameSite(e)) r.push(e); }); return r; }
     var seen = new Set(), markAll = new Set();
