@@ -69,16 +69,56 @@ function index() {
 
 function norm(q) { return ' ' + String(q == null ? '' : q).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' '; }
 
+// D-291: a word with a typo (iphon, galaxi, laptp) still points to its category. Only a word that matches nothing exactly is tried, it must have 5+ letters and the same first letter as the table word, and differ by one edit (two edits when it has 9+ letters). One edit = a letter added, dropped, changed or two letters swapped.
+function near(a, b) {
+  var la = a.length, lb = b.length, max = la >= 9 ? 2 : 1;
+  if (la < 5 || a.charAt(0) !== b.charAt(0) || Math.abs(la - lb) > max) return false;
+  var prev2 = null, prev = [], cur, i, j, c;
+  for (j = 0; j <= lb; j++) prev.push(j);
+  for (i = 1; i <= la; i++) {
+    cur = [i];
+    for (j = 1; j <= lb; j++) {
+      c = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : (la < 6 ? 2 : 1)));
+      if (i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) c = Math.min(c, prev2[j - 2] + 1);
+      cur.push(c);
+    }
+    prev2 = prev; prev = cur;
+  }
+  return prev[lb] <= max;
+}
+function fuzzyCats(w, ix) {
+  var out = {}, hit = false;
+  Object.keys(ix.words).forEach(function (t) { if (near(w, t)) { hit = true; Object.keys(ix.words[t]).forEach(function (c) { out[c] = 1; }); } });
+  return hit ? out : null;
+}
+
 // Categories the query points to, in order of how many words matched. [] means unknown (every store is checked).
+// D-291: only when no word matches exactly, a typo is tried (see near); words ending in ed, ing, ly or tion are never tried (they are real words, not typos).
 function classify(q) {
   var s = norm(q), ix = index(), score = {}, bump = function (c) { score[c] = (score[c] || 0) + 1; };
-  var hp = norm(q).replace(/ and /g, ' & ');
+  var hp = norm(q).replace(/ and /g, ' & '), toks = s.trim().split(' ');
   ix.phrases.forEach(function (pc) { var p = ' ' + pc[0].replace(/ and /g, ' & ') + ' '; if (hp.indexOf(p) >= 0 || s.indexOf(' ' + pc[0] + ' ') >= 0) bump(pc[1]); });
-  s.trim().split(' ').forEach(function (w) {
+  toks.forEach(function (w) {
     var cats = ix.words[w] || ix.words[w.replace(/s$/, '')];
     if (cats) Object.keys(cats).forEach(bump);
   });
-  return Object.keys(score).sort(function (a, b) { return (score[b] - score[a]) || (a < b ? -1 : 1); });
+  if (!Object.keys(score).length) {
+    ix.phrases.forEach(function (pc) {
+      var pw = pc[0].split(' '), i, k, ok;
+      for (i = 0; i + pw.length <= toks.length; i++) {
+        ok = true;
+        for (k = 0; k < pw.length && ok; k++) ok = toks[i + k] === pw[k] || near(toks[i + k], pw[k]);
+        if (ok) { bump(pc[1]); return; }
+      }
+    });
+    toks.forEach(function (w) {
+      var cats;
+      if (/\d/.test(w) || /(ed|ing|ly|tion|ions)$/.test(w)) return;
+      cats = fuzzyCats(w, ix) || fuzzyCats(w.replace(/s$/, ''), ix);
+      if (cats) Object.keys(cats).forEach(bump);
+    });
+  }
+  return Object.keys(score).sort(function (x, y) { return (score[y] - score[x]) || (x < y ? -1 : 1); });
 }
 
 // stores = runner_core STORES ({key,label}). Returns { cats, keys: [stores to open], skip: { key: 'short reason' } }.
