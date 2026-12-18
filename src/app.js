@@ -22,7 +22,7 @@ var INSTALLER = require('./installer.js'); // D-215: the app installs its own up
 var AIF = require('./aiflow.js'); // S23-2c (D-132): glue to the AI Worker (query meaning + accessory labels), tested in Node with a fake worker
 var OF = require('./offerflow.js').make({ parser: SmartSetu.parser, adapter: SmartSetu.adapter, offers: SmartSetu.offers, isTileLine: W.isTileLine }); // S22b-2: offers under result rows (D-117)
 
-var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.50';
+var R = SmartSetuRunner, V = SmartSetuView, busy = false, runGen = 0, activeTabs = [], offerWt = null, plistItems = {}, pstates = {}, pactive = {}, maxDone = 0, retry = false, VERSION = '0.10.51';
 var cards = [], offerRaw = {}, offerTok = 0, lastView = null; // member's own cards (phone only), offer lines read from product pages (by listing url), run token, last drawn view
 var live = { runs: {}, q: '', scrolled: false, timer: 0, firstAt: 0, t0: 0, skipped: [] };
 var PAUSED = {};
@@ -36,6 +36,7 @@ try { SRX.start(); } catch (_) { /* the built-in values stay */ }
 var SUN = SmartSetuUpdateNotice.make({ version: VERSION, storage: (function () { try { return window.localStorage; } catch (_) { return null; } })(), getText: function (u, ms) { return Promise.resolve(CapacitorHttp.get({ url: u, headers: { Accept: 'application/json' }, responseType: 'text', connectTimeout: ms, readTimeout: ms })).then(function (r) { if (!r || r.status !== 200) throw new Error('HTTP ' + (r && r.status)); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }); } }); // D-193: the update notice (data only, from smartsetu.in/app-config/app.json); any problem = no dialog
 var updLock = false; // R4 (D-227): true while the Update required screen is up; a search does nothing then
 var lastStores = null; // S23-6c: state, stage and seconds of every store of the last normal Compare (for the owner-only report)
+var lastRoute = null; // D-287: what plan() chose for the last normal Compare (picker value, mode, categories, opened of total, skipped stores), for the owner-only report; changes no behaviour
 var STORE_MS = 35000, HARD_MS = 120000, RETRY_MS = 45000, MIN_RETRY_MS = 10000, MAX_TABS = 4; // R5 (D-230) values, NOT measured on a phone: a store read gets 20 s; NO store is skipped any more; a failed store gets ONE strong retry that starts as soon as its first read fails (at most 45 s, not started when less than 10 s of the 120 s are left, never past 120 s); 4 hidden pages at once (3 if a phone struggles)
 function storesDiag() { try { return lastStores ? ' | STORES ' + JSON.stringify(lastStores) : ' | STORES none yet'; } catch (e) { return ''; } }
 function aiDiag() { // one plain line for the owner-only store test report (devtest.js)
@@ -262,6 +263,7 @@ async function startRun(q, only) {
   offerTok++; if (!only) offerRaw = {};
   say(''); setBusy(true);
   var tabs = null, tabs2 = null, out = null, pl = plan(q, only), extra = !!only;
+  if (!extra) { try { var selNow = PK ? PK.get() : null, nOpen = Object.keys(pl.enabled).filter(function (l) { return pl.enabled[l]; }).length; lastRoute = { sel: selNow ? JSON.stringify(selNow) : 'null', mode: pl.pick.mode, cats: (pl.pick.cats || []).slice(0, 3), open: nOpen, total: R.STORES.length, skipped: (pl.skipped || []).slice(0, 20) }; } catch (_) { lastRoute = null; } } // D-287: report only
   var fbPrio = {}; try { var rkk = M.rank(q, R.STORES); Object.keys(rkk).forEach(function (k) { fbPrio[k] = rkk[k] === 1 ? 3 : 0; }); } catch (_) { fbPrio = {}; } // S23-11 (D-155): a fetch store that does not usually sell this search gets its fallback tab after the likely stores
   var fr = SmartSetuFetchRead.make(NF.makeFetch(CapacitorHttp, C.desktopUa(navigator.userAgent)), SmartSetuSnapDoc.snapFromHtml);
   var slots = R.makeSlots(MAX_TABS); // S23-13 (D-158): one pool of hidden pages for the whole search (first pass, Myntra and Croma, deferred stores)
@@ -416,10 +418,10 @@ function initCards() {
 // ---- S23-10h (D-151): Full Test Mode hook, used ONLY by the owner panel (devsuite.js via devtest.js), after the owner taps its button (D-010). One normal Compare per call; the AI only when asked; no offer pages. ----
 var testing = false, noAI = false;
 async function fullRun(q, useAI) {
-  var t0 = Date.now(); lastStores = null; lastView = null; noAI = !useAI;
+  var t0 = Date.now(); lastRoute = null; lastStores = null; lastView = null; noAI = !useAI;
   try { await startRun(q, null); offerTok++; } finally { noAI = false; }
   var rows = []; try { rows = W.rowsOf(lastView).map(function (r) { return { store: r.store, price: r.price, title: r.title, url: r.url }; }); } catch (_) { rows = []; }
-  return { ms: Date.now() - t0, stores: lastStores || [], rows: rows, ai: aiLast, runs: allRuns().map(function (r) { return { store: r.store, state: r.state, snapshot: r.snapshot || null }; }) };
+  return { ms: Date.now() - t0, stores: lastStores || [], route: lastRoute, rows: rows, ai: aiLast, runs: allRuns().map(function (r) { return { store: r.store, state: r.state, snapshot: r.snapshot || null }; }) };
 }
 // ---- end S23-10h ----
 function onSubmit(ev) {

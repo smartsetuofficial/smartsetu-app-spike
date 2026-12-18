@@ -86,7 +86,7 @@ function summarise(item, one, parse) {
   });
   var stores = order.map(function (l) { var s = byLabel[l]; ['parsed', 'priced', 'linked', 'dups', 'on', 'off'].forEach(function (k) { if (s[k] == null) s[k] = 0; }); return s; });
   var ai = one && one.ai ? { rewrite: one.ai.rewrite || null, refine: one.ai.refine || null } : null;
-  return { item: item, maxPrice: mp, ms: one && one.ms != null ? one.ms : null, error: one && one.error ? oneLine(one.error, 120) : null, ai: ai, rows: ((one && one.rows) || []).slice(0, 6).map(function (r) { return { store: r.store, price: r.price, title: oneLine(r.title, 70) }; }), rowCount: ((one && one.rows) || []).length, stores: stores };
+  return { item: item, maxPrice: mp, ms: one && one.ms != null ? one.ms : null, error: one && one.error ? oneLine(one.error, 120) : null, ai: ai, rows: ((one && one.rows) || []).slice(0, 6).map(function (r) { return { store: r.store, price: r.price, title: oneLine(r.title, 70) }; }), rowCount: ((one && one.rows) || []).length, stores: stores, route: (one && one.route) || null };
 }
 
 // Part 1: per store over all searches. Verdict is FAIL / WARN / PASS with the reasons in words.
@@ -148,6 +148,7 @@ function buildReport(p) {
   sums.forEach(function (s) {
     var it = s.item;
     L.push('', '=== ' + it.id + '/' + total + ' | ' + it.q + ' | ' + it.tag + ' | AI ' + (it.ai ? 'allowed' : 'off') + ' | ' + secs(s.ms) + ' | result rows ' + s.rowCount + (s.error ? ' | ERROR ' + s.error : ''));
+    if (s.route) L.push('ROUTE: picker ' + s.route.sel + ' | mode ' + s.route.mode + ' | categories ' + ((s.route.cats || []).join('/') || 'none') + ' | opened ' + s.route.open + ' of ' + s.route.total + ' | skipped by routing ' + ((s.route.skipped || []).join(', ') || 'none') + ' | off for other reasons ' + Math.max(0, s.route.total - s.route.open - (s.route.skipped || []).length)); // D-287
     if (s.ai && s.ai.rewrite) L.push('AI rewrite: ' + oneLine(JSON.stringify(s.ai.rewrite), 200));
     if (s.ai && s.ai.refine) L.push('AI refine: ' + oneLine(JSON.stringify(s.ai.refine), 200));
     s.stores.forEach(function (st) { L.push('- ' + st.label + ' | ' + (st.nr ? 'no_results' : st.state) + ' | ' + (st.n == null ? '-' : st.n) + ' | ' + st.parsed + ' | ' + st.priced + ' | ' + secs(st.ms) + (st.stage ? ' | ' + st.stage : '') + (st.parseError ? ' | parse error ' + st.parseError : '')); // S23-11b (D-156, item 6): why a store went to a tab and what the plain fetch saw
