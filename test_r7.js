@@ -39,5 +39,5 @@ ck('6b the bar never blocks a tap and has a solid colour', /pointer-events:none/
 ck('6c the bar is under every dialog layer used in app.css', (function () { var z = +(/z-index:(\d+)/.exec(r) || [0, 0])[1], all = (css.match(/z-index:\d+/g) || []).map(function (x) { return +x.slice(8); }); return z > 3 && all.filter(function (x) { return x > z; }).length >= 2; })(), r);
 // 7 the bundle in the app holds the same parser rules
 var bun = fs.readFileSync(path.join(__dirname, 'www', 'bundle.js'), 'utf8');
-ck('7 the app bundle has the trailNoise and the Tata CLiQ rule', bun.indexOf('cfg.trailNoise') >= 0 && /options\?\\s\+quick\\s\+view/.test(bun));
+ck('7 the app bundle has the trailNoise and the Tata CLiQ rule', bun.indexOf('cfg.trailNoise') >= 0 && bun.indexOf('quick\\s+view') >= 0 && bun.indexOf('sizes?|colou?rs?') >= 0);
 console.log('test_r7: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

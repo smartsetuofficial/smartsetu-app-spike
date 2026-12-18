@@ -12,10 +12,10 @@ function j(x) { return JSON.stringify(x); }
 var ids = CR.CATEGORIES.map(function (c) { return c.id; });
 ck('1a the categories are valid and every store tag is one of them', BR.validateCats(CR, REG).length === 0, BR.validateCats(CR, REG));
 ck('1b baby is a category and some store sells it', ids.indexOf('baby') >= 0 && REG.some(function (s) { return s.sells.indexOf('baby') >= 0; }));
-var fake = [{ key: 'zz', sells: ['grocery'] }];
+var fake = [{ key: 'zz', sells: ['eyewear'] }];
 var bad = BR.validateCats(CR, fake);
-ck('2a an unknown tag is refused and the message says where to add it', bad.length === 1 && /grocery/.test(bad[0]) && /category_registry\.js/.test(bad[0]), bad);
-var more = { CATEGORIES: CR.CATEGORIES.concat([{ id: 'grocery', word: 'groceries', terms: 'atta rice dal oil', phrases: ['olive oil'] }]), CHIPS: CR.CHIPS };
+ck('2a an unknown tag is refused and the message says where to add it', bad.length === 1 && /eyewear/.test(bad[0]) && /category_registry\.js/.test(bad[0]), bad);
+var more = { CATEGORIES: CR.CATEGORIES.concat([{ id: 'eyewear', word: 'eyewear items', terms: 'spectacles frames lenses', phrases: ['blue light'] }]), CHIPS: CR.CHIPS };
 ck('2b the same store passes once the category record exists (new category = one data record)', BR.validateCats(more, fake).length === 0, BR.validateCats(more, fake));
 ck('2c a category record with a capital letter or no terms is refused', BR.validateCats({ CATEGORIES: [{ id: 'x', word: 'w', terms: 'Rice' }], CHIPS: [] }, []).length === 1 && BR.validateCats({ CATEGORIES: [{ id: 'x', word: 'w', terms: '' }], CHIPS: [] }, []).length === 1);
 // 3 words
